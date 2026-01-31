@@ -18,7 +18,7 @@ const logger = getLogger().child({ module: 'KimiProvider' });
  */
 export class KimiProvider implements LLMProvider {
   readonly name = 'kimi';
-  readonly baseURL = 'https://api.moonshot.cn/v1';
+  readonly baseURL = 'https://api.kimi.com/coding/v1';
   readonly defaultModel = 'kimi-k2.5';
   readonly maxContext = 256000;
 
@@ -62,7 +62,7 @@ export class KimiProvider implements LLMProvider {
       choices: Array<{ message?: { content?: string } }>;
     };
 
-    logger.debug({
+    logger.info({
       model: data.model,
       tokens: data.usage?.total_tokens,
     }, 'Kimi response');
