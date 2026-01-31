@@ -67,7 +67,7 @@ export class MetadataStore {
         id TEXT PRIMARY KEY,
         project_id TEXT NOT NULL,
         hash TEXT NOT NULL,
-        type TEXT NOT NULL CHECK (type IN ('txt', 'openapi', 'plantuml')),
+        type TEXT NOT NULL CHECK (type IN ('txt', 'openapi', 'plantuml', 'pdf', 'docx', 'csv', 'json', 'yaml', 'code')),
         file_name TEXT NOT NULL,
         file_path TEXT,
         file_size INTEGER,

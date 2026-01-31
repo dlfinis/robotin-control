@@ -13,6 +13,12 @@ export enum DocumentType {
   TXT = 'txt',
   OPENAPI = 'openapi',
   PLANTUML = 'plantuml',
+  PDF = 'pdf',
+  DOCX = 'docx',
+  CSV = 'csv',
+  JSON = 'json',
+  YAML = 'yaml',
+  CODE = 'code',
 }
 
 // Document processing status
@@ -93,7 +99,13 @@ export interface Document {
 export type DocumentMetadata = 
   | TxtMetadata
   | OpenAPIMetadata
-  | PlantUMLMetadata;
+  | PlantUMLMetadata
+  | PdfMetadata
+  | DocxMetadata
+  | CsvMetadata
+  | JsonMetadata
+  | YamlMetadata
+  | CodeMetadata;
 
 export interface TxtMetadata {
   encoding: string;
@@ -114,6 +126,52 @@ export interface PlantUMLMetadata {
   diagramType: string;
   elementCount: number;
   relationCount: number;
+}
+
+export interface PdfMetadata {
+  pageCount: number;
+  author?: string;
+  title?: string;
+  subject?: string;
+  keywords?: string;
+  creator?: string;
+  producer?: string;
+  creationDate?: string;
+  modificationDate?: string;
+}
+
+export interface DocxMetadata {
+  wordCount: number;
+  hasImages: boolean;
+  styleCount: number;
+}
+
+export interface CsvMetadata {
+  rowCount: number;
+  columnCount: number;
+  columns: string[];
+}
+
+export interface JsonMetadata {
+  isArray: boolean;
+  topLevelKeys: string[];
+  itemCount: number;
+  depth: number;
+}
+
+export interface YamlMetadata {
+  documentCount: number;
+  isKubernetes: boolean;
+  isDockerCompose: boolean;
+  isGitHubActions: boolean;
+}
+
+export interface CodeMetadata {
+  language: string;
+  lineCount: number;
+  estimatedComplexity: 'low' | 'medium' | 'high';
+  hasComments: boolean;
+  hasTests: boolean;
 }
 
 // ============================================================================

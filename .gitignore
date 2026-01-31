@@ -8,6 +8,9 @@ dist/
 out/
 build/
 *.tsbuildinfo
+*.lancedb/
+data/
+
 
 *.log
 npm-debug.log*
@@ -16,12 +19,12 @@ yarn-error.log*
 
 # Environment files (local only - .env.local is the template)
 .env
-.env.*.local
 .env.local
 
 .DS_Store
 .vscode/
 .idea/
 .old
+*.log
 
 memory-bank

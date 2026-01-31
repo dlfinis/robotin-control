@@ -3,6 +3,12 @@ import type { DocumentType } from '../../models/types';
 import { TxtParser } from './txt.parser';
 import { OpenAPIParser } from './openapi.parser';
 import { PlantUMLParser } from './plantuml.parser';
+import { PdfParser } from './pdf.parser';
+import { DocxParser } from './docx.parser';
+import { CsvParser } from './csv.parser';
+import { JsonParser } from './json.parser';
+import { YamlParser } from './yaml.parser';
+import { CodeParser } from './code.parser';
 
 /**
  * Factory for creating document parsers
@@ -12,6 +18,12 @@ export class ParserFactory {
   private static txtParser = new TxtParser();
   private static openAPIParser = new OpenAPIParser();
   private static plantUMLParser = new PlantUMLParser();
+  private static pdfParser = new PdfParser();
+  private static docxParser = new DocxParser();
+  private static csvParser = new CsvParser();
+  private static jsonParser = new JsonParser();
+  private static yamlParser = new YamlParser();
+  private static codeParser = new CodeParser();
 
   /**
    * Get a parser for a specific document type
@@ -27,6 +39,18 @@ export class ParserFactory {
         return this.openAPIParser;
       case 'plantuml' as DocumentType:
         return this.plantUMLParser;
+      case 'pdf' as DocumentType:
+        return this.pdfParser;
+      case 'docx' as DocumentType:
+        return this.docxParser;
+      case 'csv' as DocumentType:
+        return this.csvParser;
+      case 'json' as DocumentType:
+        return this.jsonParser;
+      case 'yaml' as DocumentType:
+        return this.yamlParser;
+      case 'code' as DocumentType:
+        return this.codeParser;
       default:
         throw new Error(`Unsupported document type: ${type}`);
     }
@@ -34,6 +58,7 @@ export class ParserFactory {
 
   /**
    * Auto-detect the document type and return appropriate parser
+   * Order matters: more specific formats first
    * @param input - Raw document content
    * @param fileName - Optional filename for additional hints
    * @returns The detected parser and type
@@ -43,9 +68,30 @@ export class ParserFactory {
     input: Buffer | string,
     fileName?: string
   ): { parser: DocumentParser; type: DocumentType } {
-    // Try each parser
-    if (this.txtParser.canParse(input, fileName)) {
-      return { parser: this.txtParser, type: 'txt' as DocumentType };
+    // Binary formats first (PDF, DOCX) - they have magic numbers
+    if (this.pdfParser.canParse(input, fileName)) {
+      return { parser: this.pdfParser, type: 'pdf' as DocumentType };
+    }
+    if (this.docxParser.canParse(input, fileName)) {
+      return { parser: this.docxParser, type: 'docx' as DocumentType };
+    }
+
+    // Structured data formats
+    if (this.csvParser.canParse(input, fileName)) {
+      return { parser: this.csvParser, type: 'csv' as DocumentType };
+    }
+    if (this.jsonParser.canParse(input, fileName)) {
+      return { parser: this.jsonParser, type: 'json' as DocumentType };
+    }
+
+    // Code files (check before YAML to avoid conflicts)
+    if (this.codeParser.canParse(input, fileName)) {
+      return { parser: this.codeParser, type: 'code' as DocumentType };
+    }
+
+    // Config/Spec formats
+    if (this.yamlParser.canParse(input, fileName)) {
+      return { parser: this.yamlParser, type: 'yaml' as DocumentType };
     }
     if (this.openAPIParser.canParse(input, fileName)) {
       return { parser: this.openAPIParser, type: 'openapi' as DocumentType };
@@ -54,10 +100,15 @@ export class ParserFactory {
       return { parser: this.plantUMLParser, type: 'plantuml' as DocumentType };
     }
 
-    // Default to txt if nothing else matches
+    // Text formats (fallback)
+    if (this.txtParser.canParse(input, fileName)) {
+      return { parser: this.txtParser, type: 'txt' as DocumentType };
+    }
+
+    // Default to txt for unknown text files
     if (fileName) {
       const ext = fileName.toLowerCase().split('.').pop();
-      if (ext === 'txt' || ext === 'md') {
+      if (ext && ['txt', 'md', 'markdown', 'rst'].includes(ext)) {
         return { parser: this.txtParser, type: 'txt' as DocumentType };
       }
     }
@@ -71,13 +122,69 @@ export class ParserFactory {
    * Get all supported document types
    */
   static getSupportedTypes(): DocumentType[] {
-    return ['txt', 'openapi', 'plantuml'] as DocumentType[];
+    return [
+      'txt',
+      'openapi',
+      'plantuml',
+      'pdf',
+      'docx',
+      'csv',
+      'json',
+      'yaml',
+      'code',
+    ] as DocumentType[];
+  }
+
+  /**
+   * Get supported file extensions
+   */
+  static getSupportedExtensions(): string[] {
+    return [
+      // Text
+      '.txt', '.md', '.markdown', '.mdx', '.rst',
+      // OpenAPI
+      '.yaml', '.yml', '.json',
+      // PlantUML
+      '.puml', '.plantuml',
+      // PDF
+      '.pdf',
+      // Word
+      '.docx',
+      // CSV
+      '.csv',
+      // JSON
+      '.json',
+      // Code (subset of most common)
+      '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs',
+      '.py', '.pyx', '.ipynb',
+      '.html', '.htm', '.css', '.scss', '.sass', '.less',
+      '.java', '.kt', '.scala',
+      '.go', '.rs', '.rb', '.php',
+      '.c', '.cpp', '.cc', '.h', '.hpp', '.cs',
+      '.swift', '.dart',
+      '.sh', '.bash', '.zsh', '.fish', '.ps1', '.sql',
+      '.xml', '.toml', '.ini', '.cfg', '.env',
+      '.graphql', '.gql',
+      '.lua', '.r', '.pl',
+      '.ex', '.exs', '.erl',
+      '.ml', '.nim', '.zig', '.v', '.sol',
+    ];
   }
 
   /**
    * Check if a document type is supported
    */
   static isSupported(type: string): boolean {
-    return ['txt', 'openapi', 'plantuml'].includes(type);
+    return [
+      'txt', 'openapi', 'plantuml', 'pdf', 'docx',
+      'csv', 'json', 'yaml', 'code',
+    ].includes(type);
+  }
+
+  /**
+   * Check if a file extension is supported
+   */
+  static isExtensionSupported(ext: string): boolean {
+    return this.getSupportedExtensions().includes(ext.toLowerCase());
   }
 }
