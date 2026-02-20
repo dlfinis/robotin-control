@@ -11,6 +11,8 @@
     "dev": "bun run src/app/enhanced-app.ts",
     "dev:simple": "bun run src/app/simple-app.ts",
     "dev:watch": "bun run --watch src/app/enhanced-app.ts",
+    "dev:full": "./start-dev.sh",
+    "dev:web": "cd web && bun run dev",
     "build": "cd web && bun run build",
     "start": "bun run src/app/index.ts",
     "test": "bun test",
