@@ -1160,16 +1160,43 @@ async function handleApi(req: Request): Promise<Response | null> {
   }
 }
 
-// Static files
+// Static files - SPA support
 async function serveStatic(pathname: string): Promise<Response> {
   if (pathname.includes('..')) return new Response('Forbidden', { status: 403 });
   
-  let filePath = pathname === '/' ? '/index.html' : pathname;
-  const fullPath = join(import.meta.dir, '../../web/dist', filePath);
+  // API routes should not be handled here
+  if (pathname.startsWith('/api/')) {
+    return new Response('API route not found', { status: 404 });
+  }
+  
+  // For SPA routes (non-file paths), serve index.html
+  // Check if pathname looks like a file (has extension)
+  const hasExtension = /\.[^/]+$/.test(pathname);
+  
+  if (!hasExtension || pathname === '/') {
+    // This is a route, not a file - serve index.html for SPA
+    try {
+      const indexPath = join(import.meta.dir, '../../web/dist/index.html');
+      const indexFile = file(indexPath);
+      return new Response(indexFile, { headers: { 'Content-Type': 'text/html' } });
+    } catch {
+      return new Response('index.html not found', { status: 404 });
+    }
+  }
+  
+  // This is a file request - try to serve it
+  const fullPath = join(import.meta.dir, '../../web/dist', pathname);
   
   try {
+    // Check if file exists first
     const f = file(fullPath);
-    const ext = filePath.split('.').pop() || '';
+    // Try to read a small portion to verify file exists
+    const exists = await f.exists();
+    if (!exists) {
+      throw new Error('File not found');
+    }
+    
+    const ext = pathname.split('.').pop() || '';
     const contentType = {
       'html': 'text/html', 'js': 'application/javascript', 'css': 'text/css',
       'json': 'application/json', 'png': 'image/png', 'jpg': 'image/jpeg',
@@ -1178,8 +1205,10 @@ async function serveStatic(pathname: string): Promise<Response> {
     
     return new Response(f, { headers: { 'Content-Type': contentType } });
   } catch {
+    // File not found - serve index.html for SPA fallback
     try {
-      const indexFile = file(join(import.meta.dir, '../../web/dist/index.html'));
+      const indexPath = join(import.meta.dir, '../../web/dist/index.html');
+      const indexFile = file(indexPath);
       return new Response(indexFile, { headers: { 'Content-Type': 'text/html' } });
     } catch {
       return new Response('Not Found', { status: 404 });
