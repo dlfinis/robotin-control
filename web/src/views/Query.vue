@@ -102,7 +102,7 @@
               
               <!-- Sources Panel - Collapsible -->
               <div v-if="message.sources?.length && !message.isStreaming" class="sources-panel">
-                <div class="sources-header" @click="toggleSources(message.id)">
+                <div class="sources-header" @click.stop.prevent="toggleSources(message.id)">
                   <i class="pi pi-bookmark"></i>
                   <span>Sources ({{ message.sources.length }})</span>
                   <Tag 

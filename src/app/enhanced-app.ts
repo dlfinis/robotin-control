@@ -383,7 +383,8 @@ function extractProjectTheme(projectId: string): string {
 function assessRelevance(
   query: string, 
   response: string, 
-  projectId: string
+  projectId: string,
+  relevantChunks: Array<{ relevance: number }>
 ): {
   similarity: number;
   isOnTopic: boolean;
@@ -393,15 +394,30 @@ function assessRelevance(
   const projectTheme = extractProjectTheme(projectId);
   const interactionText = `${query} ${response}`;
   
-  const similarity = calculateSimilarity(interactionText, projectTheme);
+  // Calculate semantic similarity
+  const semanticSimilarity = calculateSimilarity(interactionText, projectTheme);
+  
+  // Calculate chunk-based relevance (if we found relevant chunks, it's likely on-topic)
+  const maxChunkRelevance = relevantChunks.length > 0 
+    ? Math.max(...relevantChunks.map(c => c.relevance))
+    : 0;
+  
+  // Combined score: weight chunk relevance heavily if chunks found
+  let similarity: number;
+  if (maxChunkRelevance > 0.5) {
+    // If we found highly relevant chunks, boost the score
+    similarity = Math.max(semanticSimilarity, maxChunkRelevance * 0.8);
+  } else {
+    similarity = semanticSimilarity;
+  }
   
   let confidence: 'high' | 'medium' | 'low';
   let suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
   
-  if (similarity >= 0.85) {
+  if (similarity >= 0.85 || maxChunkRelevance > 0.7) {
     confidence = 'high';
     suggestedAction = 'enrich_kg';
-  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic) {
+  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic || maxChunkRelevance > 0.4) {
     confidence = 'medium';
     suggestedAction = 'enrich_kg';
   } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.generalMode) {
@@ -923,8 +939,8 @@ async function handleApi(req: Request): Promise<Response | null> {
       // Estimate coverage
       const coverage = estimateCoverage(query, relevantChunks);
       
-      // Assess relevance to project theme
-      const relevance = assessRelevance(query, '', projectId);
+      // Assess relevance to project theme (pass relevant chunks for better detection)
+      const relevance = assessRelevance(query, '', projectId, relevantChunks);
       
       // Determine mode based on relevance
       const mode: 'project_knowledge' | 'general_conversation' = 
@@ -1019,7 +1035,7 @@ async function handleApi(req: Request): Promise<Response | null> {
             const docNames = [...new Set(relevantChunks.map(c => c.docName))];
             
             const coverage = estimateCoverage(query, relevantChunks);
-            const relevance = assessRelevance(query, '', projectId);
+            const relevance = assessRelevance(query, '', projectId, relevantChunks);
             const mode = relevance.isOnTopic ? 'project_knowledge' : 'general_conversation';
             
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}%` })}\n\n`));
