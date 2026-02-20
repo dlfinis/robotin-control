@@ -1,25 +1,33 @@
 <template>
   <aside class="sidebar" :class="{ open }">
     <nav class="sidebar-nav">
-      <router-link
-        v-for="route in navRoutes"
-        :key="route.name"
-        :to="isRouteDisabled(route) ? '' : { name: route.name }"
-        class="nav-item"
-        :class="{ 
-          active: $route.name === route.name,
-          disabled: isRouteDisabled(route)
-        }"
-        @click="handleNavClick(route)"
-      >
-        <i :class="route.meta?.icon"></i>
-        <span class="nav-label">{{ route.meta?.title }}</span>
-        <i 
-          v-if="isRouteDisabled(route)" 
-          class="pi pi-lock disabled-icon"
-          v-tooltip="'Select a project to access'"
-        ></i>
-      </router-link>
+      <template v-for="route in navRoutes" :key="route.name">
+        <!-- Disabled route - use div instead of router-link -->
+        <div
+          v-if="isRouteDisabled(route)"
+          class="nav-item disabled"
+          @click="handleDisabledClick(route)"
+        >
+          <i :class="route.meta?.icon"></i>
+          <span class="nav-label">{{ route.meta?.title }}</span>
+          <i 
+            class="pi pi-lock disabled-icon"
+            v-tooltip="'Select a project to access'"
+          ></i>
+        </div>
+        
+        <!-- Enabled route - use router-link -->
+        <router-link
+          v-else
+          :to="{ name: route.name }"
+          class="nav-item"
+          :class="{ active: $route.name === route.name }"
+          @click="$emit('close')"
+        >
+          <i :class="route.meta?.icon"></i>
+          <span class="nav-label">{{ route.meta?.title }}</span>
+        </router-link>
+      </template>
     </nav>
     
     <div class="sidebar-footer">
@@ -71,17 +79,16 @@ function isRouteDisabled(route: any): boolean {
   return projectRequiredRoutes.includes(route.name) && !projectStore.currentProject;
 }
 
-function handleNavClick(route: any) {
-  if (isRouteDisabled(route)) {
-    toast.add({
-      severity: 'warn',
-      summary: 'Project Required',
-      detail: 'Please select or create a project to access this feature',
-      life: 3000,
-    });
-    // Navigate to projects page
-    router.push('/projects');
-  }
+function handleDisabledClick(_route: any) {
+  toast.add({
+    severity: 'warn',
+    summary: 'Project Required',
+    detail: 'Please select or create a project to access this feature',
+    life: 3000,
+  });
+  
+  // Navigate to projects page
+  router.push('/projects');
   emit('close');
 }
 </script>
@@ -113,6 +120,7 @@ function handleNavClick(route: any) {
   color: var(--text-color);
   text-decoration: none;
   transition: background-color 0.2s, color 0.2s, opacity 0.2s;
+  cursor: pointer;
 }
 
 .nav-item:hover:not(.disabled) {
@@ -131,7 +139,7 @@ function handleNavClick(route: any) {
 }
 
 .nav-item.disabled:hover {
-  background-color: var(--surface-card);
+  background-color: var(--surface-hover);
 }
 
 .nav-item i {
