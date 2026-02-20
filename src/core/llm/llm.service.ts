@@ -1,7 +1,22 @@
 import { getConfig } from '../../config';
 import { getLogger } from '../../utils/logger';
+import { getReasoningDetector, type ReasoningAnalysis } from './reasoning-detector';
 
 const logger = getLogger().child({ module: 'LLMService' });
+
+/**
+ * Reasoning mode configuration
+ */
+export type ReasoningMode = 'standard' | 'thinking' | 'auto';
+
+/**
+ * Extended response with reasoning info
+ */
+export interface LLMResponseWithReasoning extends LLMResponse {
+  reasoningAnalysis?: ReasoningAnalysis;
+  reasoningContent?: string; // The "thinking" part if available
+  usedThinkingModel: boolean;
+}
 
 /**
  * Message format for chat completions
@@ -186,17 +201,22 @@ class OpenAIProvider implements LLMProvider {
 
 /**
  * LLM Service with multi-provider support and fallback chain
+ * Supports automatic reasoning detection and thinking models
  * 
  * Priority chain:
  * 1. LM Studio (local, free)
  * 2. DeepSeek (cheapest, high quality)
  * 3. Kimi (best long context)
- * 4. OpenAI (fallback)
+ * 4. Mistral (European, fast)
+ * 5. OpenAI (fallback)
  */
 export class LLMService {
   private config = getConfig();
   private providers: LLMProvider[] = [];
+  private thinkingProviders: LLMProvider[] = [];
   private isInitialized = false;
+  private reasoningDetector = getReasoningDetector();
+  private reasoningMode: ReasoningMode = (process.env.LLM_REASONING_MODE as ReasoningMode) || 'auto';
 
   /**
    * Initialize all configured providers
@@ -214,6 +234,14 @@ export class LLMService {
     if (this.config.deepseekApiKey) {
       const { DeepSeekProvider } = await import('./providers/deepseek.provider');
       this.providers.push(new DeepSeekProvider(this.config.deepseekApiKey));
+      
+      // DeepSeek thinking model (R1)
+      try {
+        const thinkingProvider = new DeepSeekProvider(this.config.deepseekApiKey, 'deepseek-reasoner');
+        this.thinkingProviders.push(thinkingProvider);
+      } catch (error) {
+        logger.warn('Failed to initialize DeepSeek thinking model');
+      }
     }
 
     // 3. Kimi (if API key configured)
@@ -237,7 +265,11 @@ export class LLMService {
     }
 
     this.isInitialized = true;
-    logger.info({ providers: this.providers.map(p => p.name) }, 'LLM providers initialized');
+    logger.info({ 
+      providers: this.providers.map(p => p.name),
+      thinkingProviders: this.thinkingProviders.map(p => p.name),
+      reasoningMode: this.reasoningMode,
+    }, 'LLM providers initialized');
   }
 
   /**
@@ -286,6 +318,124 @@ export class LLMService {
    */
   async generate(prompt: string, options: LLMOptions = {}): Promise<LLMResponse> {
     return this.chat([{ role: 'user', content: prompt }], options);
+  }
+
+  /**
+   * Generate with automatic reasoning detection
+   * Uses thinking models for complex queries when available
+   */
+  async generateWithReasoning(
+    prompt: string, 
+    options: LLMOptions = {},
+    forceMode?: ReasoningMode
+  ): Promise<LLMResponseWithReasoning> {
+    await this.initialize();
+
+    const mode = forceMode || this.reasoningMode;
+    const analysis = this.reasoningDetector.analyze(prompt);
+    
+    let useThinking = false;
+    let reasoningContent: string | undefined;
+
+    // Determine if we should use thinking model
+    switch (mode) {
+      case 'thinking':
+        useThinking = true;
+        break;
+      case 'auto':
+        useThinking = analysis.needsThinking && this.thinkingProviders.length > 0;
+        break;
+      case 'standard':
+      default:
+        useThinking = false;
+    }
+
+    logger.info({
+      mode,
+      useThinking,
+      reasoningType: analysis.reasoningType,
+      complexityScore: analysis.complexityScore,
+    }, 'Reasoning decision');
+
+    const providersToTry = useThinking ? this.thinkingProviders : this.providers;
+    
+    // If no thinking providers available but we wanted thinking, fall back to standard
+    if (useThinking && providersToTry.length === 0) {
+      logger.warn('No thinking providers available, falling back to standard');
+      useThinking = false;
+    }
+
+    const errors: Array<{ provider: string; error: string }> = [];
+
+    for (const provider of providersToTry.length > 0 ? providersToTry : this.providers) {
+      try {
+        const available = await provider.isAvailable();
+        if (!available) {
+          logger.debug({ provider: provider.name }, 'Provider not available, skipping');
+          continue;
+        }
+
+        // For thinking models, we might want to extract reasoning
+        const response = await provider.chat(
+          [{ role: 'user', content: prompt }], 
+          options
+        );
+
+        // Check if response contains reasoning (some models return it in content)
+        if (useThinking && response.content.includes('<think>')) {
+          const thinkMatch = response.content.match(/<think>([\s\S]*?)<\/think>/);
+          if (thinkMatch) {
+            reasoningContent = thinkMatch[1].trim();
+            response.content = response.content.replace(/<think>[\s\S]*?<\/think>/, '').trim();
+          }
+        }
+
+        logger.info({
+          provider: response.provider,
+          model: response.model,
+          tokens: response.tokensUsed,
+          cost: provider.estimateCost(response.tokensUsed || 0),
+          usedThinking: useThinking,
+        }, 'LLM response received');
+
+        return {
+          ...response,
+          reasoningAnalysis: analysis,
+          reasoningContent,
+          usedThinkingModel: useThinking,
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        
+        // Check if error indicates model doesn't support thinking
+        if (useThinking && this.isThinkingNotSupportedError(errorMessage)) {
+          logger.warn({ provider: provider.name }, 'Thinking not supported, trying next');
+          errors.push({ provider: provider.name, error: 'Thinking not supported' });
+          continue;
+        }
+        
+        logger.warn({ provider: provider.name, error: errorMessage }, 'Provider failed');
+        errors.push({ provider: provider.name, error: errorMessage });
+      }
+    }
+
+    // All providers failed
+    throw new Error(
+      `All LLM providers failed: ${errors.map(e => `${e.provider} (${e.error})`).join(', ')}`
+    );
+  }
+
+  /**
+   * Check if error indicates thinking is not supported
+   */
+  private isThinkingNotSupportedError(errorMessage: string): boolean {
+    const notSupportedPatterns = [
+      /model.*not.*support/i,
+      /reasoning.*not.*available/i,
+      /invalid.*model/i,
+      /model.*not.*found/i,
+    ];
+    return notSupportedPatterns.some(p => p.test(errorMessage));
   }
 
   /**

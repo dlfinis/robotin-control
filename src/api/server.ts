@@ -1,0 +1,58 @@
+import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
+import { cors } from 'hono/cors';
+import { logger as honoLogger } from 'hono/logger';
+import { prettyJSON } from 'hono/pretty-json';
+import { projectsRouter } from './routes/projects';
+import { documentsRouter } from './routes/documents';
+import { queryRouter } from './routes/query';
+import { logsRouter } from './routes/logs';
+import { statsRouter } from './routes/stats';
+
+const app = new Hono();
+
+// Middleware
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://localhost:4173'],
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+}));
+
+app.use(honoLogger());
+app.use(prettyJSON());
+
+// Health check
+app.get('/health', (c) => c.json({ status: 'ok', timestamp: new Date().toISOString() }));
+
+// API Routes
+app.route('/api/projects', projectsRouter);
+app.route('/api/documents', documentsRouter);
+app.route('/api/query', queryRouter);
+app.route('/api/logs', logsRouter);
+app.route('/api/stats', statsRouter);
+
+// Error handling
+app.onError((err, c) => {
+  console.error('API Error:', err);
+  return c.json({ 
+    error: 'Internal Server Error',
+    message: err.message,
+  }, 500);
+});
+
+// 404 handler
+app.notFound((c) => c.json({ error: 'Not Found' }, 404));
+
+export function startServer(port = 3000) {
+  console.log(`🚀 Server starting on http://localhost:${port}`);
+  
+  serve({
+    fetch: app.fetch,
+    port,
+  });
+  
+  return app;
+}
+
+export { app };

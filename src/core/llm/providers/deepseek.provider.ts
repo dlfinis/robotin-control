@@ -17,13 +17,14 @@ const logger = getLogger().child({ module: 'DeepSeekProvider' });
 export class DeepSeekProvider implements LLMProvider {
   readonly name = 'deepseek';
   readonly baseURL = 'https://api.deepseek.com';
-  readonly defaultModel = 'deepseek-chat';
+  readonly defaultModel: string;
   readonly maxContext = 64000;
 
   private apiKey: string;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, model: string = 'deepseek-chat') {
     this.apiKey = apiKey;
+    this.defaultModel = model;
   }
 
   async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {

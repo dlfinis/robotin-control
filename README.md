@@ -1,247 +1,274 @@
-# 🤖 Robotin Control
+# 🤖 Robotin-Control
 
-> A cognitive system for contextualized project knowledge management
+Sistema cognitivo contextualizado para gestión de proyectos técnicos. Un monolito SPA que combina un frontend Vue 3 con un backend Bun en un solo proceso.
 
-[![Bun](https://img.shields.io/badge/Bun-%23000000.svg?style=for-the-badge&logo=bun&logoColor=white)](https://bun.sh)
-[![TypeScript](https://img.shields.io/badge/TypeScript-%23007ACC.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+> **Nota**: Este proyecto está en desarrollo activo. La versión actual usa implementaciones en memoria para demostración mientras se completan las integraciones con LanceDB/SQLite.
 
-## 📖 Overview
+## 🎯 Propósito del Sistema
 
-**Robotin Control** is an AI-powered assistant designed for technical teams (software engineers, architects, designers) that:
+Robotin-Control es un sistema RAG (Retrieval-Augmented Generation) diseñado para:
 
-- **Understands and remembers** the unique context of each project
-- **Responds with fidelity** to real project knowledge, avoiding hallucinations
-- **Connects coherently** notes, transcripts, diagrams, definitions, and decisions
-- **Is deterministic**: same inputs produce the same outputs
-- **Manages information gaps** with epistemic honesty
+1. **Ingestar documentación técnica** (código, APIs, arquitectura, etc.)
+2. **Indexar contenido** usando embeddings vectoriales
+3. **Responder consultas** basándose en el contexto del proyecto
+4. **Mantener estado de proyecto** (fases, decisiones, bloqueadores)
+5. **Visualizar relaciones** entre documentos mediante grafos de conocimiento
 
-## ✨ Features
+## 🚀 Inicio Rápido
 
-### Core Capabilities
-- 📄 **Document Ingestion**: Process TXT, OpenAPI, and PlantUML files
-- 🔍 **Deterministic Query Engine**: Search and synthesize information with source attribution
-- 🧠 **Contextual Memory**: Maintain project state across sessions
-- ✅ **Zero Hallucination**: All responses traceable to source documents
-- 🔗 **Knowledge Graph**: Connected concepts, decisions, and artifacts
+### Requisitos
 
-### Interfaces
-- 💻 **CLI**: Powerful command-line interface for power users
-- 🌐 **Web UI**: Intuitive web interface (Sprint 5)
-- 🔌 **API**: RESTful API for integrations
+- [Bun](https://bun.sh) 1.0.0+
+- 4GB RAM mínimo
+- 2GB espacio en disco
 
-## 🚀 Quick Start
-
-### Prerequisites
-- [Bun](https://bun.sh) >= 1.0.26
-- [LM Studio](https://lmstudio.ai) (for local LLM)
-
-### Installation
+### Instalación
 
 ```bash
-# Clone the repository
-git clone <repository-url>
+# Clonar repositorio
+git clone <repo-url>
 cd robotin-control
 
-# Install dependencies
+# Instalar dependencias
 bun install
+cd web && bun install && cd ..
 
-# Configure environment
-cp .env.example .env.local
-
-# Run in development mode
-bun run dev
-
-# Or build and run
+# Build inicial
 bun run build
-bun start
 ```
 
-### Setting up LM Studio
-
-1. Download and install [LM Studio](https://lmstudio.ai)
-2. Download a model (e.g., Llama 2 7B, Mistral 7B, or CodeLlama 7B)
-3. Load the model in LM Studio
-4. Start the local server (default: http://localhost:1234)
-5. Verify it's running by visiting http://localhost:1234/v1/models
-
-### CLI Usage
+### Ejecutar
 
 ```bash
-# Create a new project
-bun run dev init "My Project"
+# Modo producción
+bun run dev
 
-# Add documents
-bun run dev add ./docs/api.yaml
-bun run dev add ./docs/architecture.puml
-
-# Query the knowledge base
-bun run dev query "How does the payment system work?"
-
-# Interactive chat mode
-bun run dev chat
-
-# List projects
-bun run dev project list
-
-# Check status
-bun run dev status
+# Modo desarrollo (watch)
+bun run dev:watch
 ```
 
-## 🏗️ Architecture
+Acceder a: **http://localhost:3456**
+
+## 📐 Arquitectura
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                     PRESENTATION LAYER                       │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │     CLI      │  │   Web App    │  │     API      │      │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘      │
-└─────────┼─────────────────┼─────────────────┼──────────────┘
-          │                 │                 │
-          └─────────────────┼─────────────────┘
-                            │
-┌───────────────────────────▼─────────────────────────────────┐
-│                      CORE SERVICES                           │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   Ingestion  │  │    Query     │  │   Context    │      │
-│  │   Service    │  │    Engine    │  │   Manager    │      │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘      │
-└─────────┼─────────────────┼─────────────────┼──────────────┘
-          │                 │                 │
-          └─────────────────┼─────────────────┘
-                            │
-┌───────────────────────────▼─────────────────────────────────┐
-│                    DATA LAYER                                │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   LanceDB    │  │    SQLite    │  │    Cache     │      │
-│  │   (Vectors)  │  │  (Metadata)  │  │    (Keyv)    │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
+│                    Bun Process (Single)                     │
+│  ┌─────────────────────┐        ┌──────────────────────┐   │
+│  │   Frontend (Vue 3)  │◄──────►│   Backend (Core)     │   │
+│  │   ───────────────   │  IPC   │   ────────────────   │   │
+│  │   • PrimeVue UI     │Directo │   • Ingestion        │   │
+│  │   • Pinia Stores    │        │   • Query Engine     │   │
+│  │   • Vue Query       │        │   • Vector Store     │   │
+│  │   • Cytoscape Graph │        │   • Metadata Store   │   │
+│  └─────────────────────┘        └──────────────────────┘   │
+│           │                            │                    │
+│           └────────────────────────────┘                    │
+│              window.roboregApi                              │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │              Storage Layer                          │   │
+│  │   • LanceDB (vectores)  • SQLite (metadata)        │   │
+│  └─────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Technology Stack
+### ¿Por qué monolito?
 
-| Layer | Technology | Purpose |
-|-------|------------|---------|
-| Runtime | [Bun](https://bun.sh) | Fast JavaScript runtime with native TypeScript |
-| Vectors | [LanceDB](https://lancedb.github.io/lancedb/) | Embedded vector database for semantic search |
-| Metadata | [SQLite](https://www.sqlite.org/) (better-sqlite3) | Relational data with ACID guarantees |
-| Embeddings | [Transformers.js](https://huggingface.co/docs/transformers.js) | Local embedding generation |
-| LLM | [LM Studio](https://lmstudio.ai) + OpenAI fallback | Local LLM with GUI and OpenAI-compatible API |
-| API | [Elysia](https://elysiajs.com) | High-performance web framework |
-| CLI | Custom | Command-line interface |
+- **Sin overhead HTTP**: Llamadas directas función a función
+- **Sin CORS**: Mismo origen, mismo proceso
+- **Desarrollo simple**: Un solo comando para iniciar todo
+- **Deploy simple**: Un solo ejecutable Bun
 
-### Why LM Studio?
-
-LM Studio provides several advantages over other local LLM solutions:
-
-- **Visual Interface**: Easy model management and configuration
-- **OpenAI-Compatible API**: Drop-in replacement for OpenAI's API
-- **Model Discovery**: Direct access to HuggingFace model repository
-- **Multiple Models**: Keep several models loaded simultaneously
-- **No Command Line**: GUI for all operations
-
-## 📁 Project Structure
+## 📁 Estructura del Proyecto
 
 ```
 robotin-control/
 ├── src/
-│   ├── cli/                    # Command-line interface
-│   │   └── index.ts
-│   ├── core/                   # Core business logic
-│   │   ├── llm/               # LLM service (LM Studio integration)
-│   │   ├── parser/            # Document parsers (txt, openapi, plantuml)
-│   │   ├── embedder/          # Embedding generation
-│   │   ├── storage/           # Data persistence layer
-│   │   │   ├── metadata.store.ts    # SQLite storage
-│   │   │   ├── vector.store.ts      # LanceDB storage
-│   │   │   └── storage.service.ts   # Unified storage interface
-│   │   ├── query/             # Query engine
-│   │   └── context/           # Context management
-│   ├── api/                   # REST API (Elysia)
-│   ├── models/                # TypeScript type definitions
-│   ├── utils/                 # Utility functions
-│   └── config/                # Configuration management
-├── data/                      # Persistent data storage
-├── tests/                     # Test suites
-├── memory-bank/               # Project documentation (Spanish)
-├── package.json               # Dependencies and scripts
-├── tsconfig.json              # TypeScript configuration
-└── README.md                  # This file
+│   ├── app/                    # Entry point del monolito
+│   │   ├── simple-app.ts       # App funcional (versión actual)
+│   │   └── index.ts            # App con core completo (WIP)
+│   ├── core/                   # Backend services
+│   │   ├── ingestion.service.ts
+│   │   ├── query/              # Query engine
+│   │   ├── embedder/           # Embeddings
+│   │   ├── storage/            # LanceDB + SQLite
+│   │   ├── llm/                # LLM providers
+│   │   └── context/            # Gestión de estado
+│   ├── cli/                    # CLI interface
+│   └── utils/                  # Utilidades
+├── web/                        # Frontend Vue 3
+│   ├── src/
+│   │   ├── views/              # Páginas
+│   │   ├── stores/             # Pinia
+│   │   └── services/           # API bridge
+│   └── dist/                   # Build output
+├── docs/                       # Documentación
+│   ├── ARCHITECTURE.md         # Arquitectura detallada
+│   └── TESTING.md              # Guía de testing
+├── data/                       # Base de datos local
+└── tests/                      # Tests
 ```
 
-## 🛠️ Development
+## 🔌 API Directa
 
-### Scripts
+El frontend accede al backend mediante `window.roboregApi`:
+
+```typescript
+// En el frontend
+const projects = await window.roboregApi.getProjects();
+const response = await window.roboregApi.query(projectId, "¿Qué es la arquitectura?");
+```
+
+### Métodos disponibles
+
+| Método | Descripción | Retorno |
+|--------|-------------|---------|
+| `getProjects()` | Lista todos los proyectos | `Project[]` |
+| `createProject(data)` | Crea nuevo proyecto | `Project` |
+| `getDocuments(projectId)` | Lista documentos | `Document[]` |
+| `uploadDocument(projectId, file)` | Sube documento | `Document` |
+| `query(projectId, query, opts?)` | Consulta al sistema | `QueryResponse` |
+| `getStats()` | Estadísticas del sistema | `Stats` |
+| `subscribeToLogs(cb)` | Suscripción a logs | `() => void` |
+
+## 🧪 Testing
+
+### Testing Manual
+
+Ver [`docs/TESTING.md`](docs/TESTING.md) para casos de prueba detallados.
+
+Casos principales:
+- **TC-001**: Flujo completo de proyecto
+- **TC-002**: Knowledge Graph
+- **TC-003**: Logs en tiempo real
+- **TC-004**: Context Memory
+- **TC-005**: Manejo de errores
+
+### Testing Automatizado
 
 ```bash
-# Development with hot reload
-bun run dev
-
-# Run tests
+# Unit tests
 bun test
 
 # Type checking
 bun run typecheck
+cd web && bun run typecheck
 
-# Linting
-bun run lint
-
-# Build for production
+# Build verification
 bun run build
-
-# Start production build
-bun start
 ```
 
-### Environment Variables
+## 🔧 Desarrollo
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `ROBOTIN_DATA_DIR` | Data storage directory | `./data` |
-| `DATABASE_PATH` | SQLite database path | `./data/robotin.db` |
-| `ROBOTIN_LOG_LEVEL` | Log level (trace, debug, info, warn, error) | `info` |
-| `LM_STUDIO_HOST` | LM Studio server URL | `http://localhost:1234` |
-| `LM_STUDIO_MODEL` | Model name in LM Studio | `local-model` |
-| `OPENAI_API_KEY` | OpenAI API key (optional fallback) | - |
+### Agregar una nueva feature
 
-## 📚 Documentation
+Ver sección "Guía para Desarrolladores Junior" en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-- **Architecture**: See `memory-bank/architecture.md` (Spanish)
-- **Technical Specs**: See `memory-bank/technical-specs/` (Spanish)
-- **Sprint Planning**: See `memory-bank/sprints/` (Spanish)
+Ejemplo rápido - Agregar campo "tags":
 
-## 🎯 Roadmap
+```typescript
+// 1. Actualizar tipos (web/src/types/index.ts)
+export interface Project {
+  // ...
+  tags?: string[];
+}
 
-| Sprint | Focus | Deliverable |
-|--------|-------|-------------|
-| 1 | Foundation | Storage layer |
-| 2 | Ingestion | Document processing pipeline |
-| 3 | Query Engine | Deterministic search |
-| 4 | Context | Session management |
-| 5 | Web UI | Web interface |
-| 6 | Polish | Visualization & release |
+// 2. Actualizar backend (src/app/simple-app.ts)
+async createProject(data: { name: string; tags?: string[] }) {
+  const project = { /* ... */ tags: data.tags || [] };
+  // ...
+}
 
-## 🤝 Contributing
+// 3. Actualizar UI (web/src/views/Projects.vue)
+<Chips v-model="newProject.tags" />
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+// 4. Build y probar
+bun run build && bun run dev
+```
 
-## 📄 License
+### Convenciones
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+- **Nombres**: camelCase variables/funciones, PascalCase clases/componentes
+- **Tipos**: TypeScript strict, evitar `any`
+- **Logs**: Usar `createModuleLogger('Modulo')`
+- **Errores**: Siempre manejar y mostrar feedback al usuario
 
-## 🙏 Acknowledgments
+## 🐛 Troubleshooting
 
-- Built with [Bun](https://bun.sh) for blazing fast performance
-- Vector search powered by [LanceDB](https://lancedb.github.io/lancedb/)
-- Local AI with [LM Studio](https://lmstudio.ai)
+### "API not available"
+- Verificar que `window.roboregApi` esté definido
+- Revisar que el build se haya ejecutado: `bun run build`
+
+### "Port already in use"
+```bash
+lsof -ti:3456 | xargs kill -9
+# o
+PORT=3457 bun run dev
+```
+
+### Errores de TypeScript
+```bash
+bun run typecheck
+cd web && bun run typecheck
+```
+
+## 📚 Documentación
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - Arquitectura detallada, patrones de diseño, decisiones técnicas
+- [`docs/TESTING.md`](docs/TESTING.md) - Casos de prueba, estrategia de testing, debugging
+- [`QUICKSTART.md`](QUICKSTART.md) - Guía de inicio rápido
+
+## 🔐 Variables de Entorno
+
+```env
+PORT=3456              # Puerto del servidor
+LOG_LEVEL=info         # trace, debug, info, warn, error
+
+# LLM Providers (opcional)
+LMSTUDIO_URL=http://localhost:1234
+DEEPSEEK_API_KEY=sk-...
+KIMI_API_KEY=...
+MISTRAL_API_KEY=...
+OPENAI_API_KEY=sk-...
+```
+
+## 🗺️ Roadmap
+
+### Corto plazo
+- [ ] Fix TypeScript errors en core completo
+- [ ] Implementar caché de queries
+- [ ] Agregar rate limiting
+- [ ] Mejorar error handling
+
+### Mediano plazo
+- [ ] Soporte para múltiples idiomas
+- [ ] OCR para imágenes en PDFs
+- [ ] Sincronización con Git
+- [ ] Plugins de terceros
+
+### Largo plazo
+- [ ] Clustering de documentos
+- [ ] Auto-summarization
+- [ ] Multi-modal (imágenes, audio)
+- [ ] Colaboración en tiempo real
+
+## 👥 Contribuir
+
+1. Fork el repositorio
+2. Crear branch: `git checkout -b feature/nueva-feature`
+3. Commit cambios: `git commit -am 'Agregar feature'`
+4. Push: `git push origin feature/nueva-feature`
+5. Crear Pull Request
+
+Ver [`docs/TESTING.md`](docs/TESTING.md) para checklist de release.
+
+## 📄 Licencia
+
+MIT - Ver [LICENSE](LICENSE)
 
 ---
 
-<p align="center">
-  <i>Built with ❤️ for developers who value knowledge</i>
-</p>
+**Equipo**: Robotin  
+**Versión**: 0.1.0  
+**Última actualización**: 2024-02-02

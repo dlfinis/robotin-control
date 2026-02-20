@@ -1,0 +1,1077 @@
+#!/usr/bin/env bun
+/**
+ * RoboRAG - Enhanced with Real Content Processing, Chat Memory & Hybrid Response Strategy
+ * 
+ * Estrategia: 70% Documentos / 30% Síntesis con filtrado de relevancia (umbral 0.72)
+ */
+
+import { file, serve } from 'bun';
+import { join } from 'path';
+import { getConfig } from '@/config';
+import { DeepSeekProvider } from '@/core/llm/providers/deepseek.provider';
+
+const config = getConfig();
+const PORT = process.env.PORT || 3456;
+const DEBUG = true;
+
+// CONFIGURACIÓN DE ESTRATEGIA HÍBRIDA
+const HYBRID_CONFIG = {
+  ratio: { documents: 0.70, synthesis: 0.30 },
+  relevanceThresholds: {
+    onTopic: 0.72,        // Umbral balanceado-conservador
+    generalMode: 0.50,    // Mínimo para modo conversación
+    suggestProject: 0.50  // Máximo antes de sugerir nuevo proyecto
+  },
+  weakLinks: {
+    decayDays: 7,
+    minSimilarity: 0.65
+  },
+  newProjectSuggestion: {
+    minInteractions: 3,
+    timeWindowDays: 7,
+    minConsistency: 0.80
+  }
+};
+
+// Storage
+const projects = new Map();
+const documents = new Map();
+const chunks = new Map();
+const sessions = new Map();
+const logs: any[] = [];
+const logClients = new Set<ReadableStreamDefaultController>();
+
+// Knowledge Graph por proyecto (con metadata de relevancia)
+const projectKnowledgeGraphs = new Map<string, {
+  entities: Map<string, {
+    id: string;
+    name: string;
+    type: 'document' | 'extracted' | 'inferred';
+    relevance: number;
+    createdAt: Date;
+    lastAccessed: Date;
+  }>;
+  relations: Map<string, {
+    source: string;
+    target: string;
+    type: 'contains' | 'relates' | 'analogy' | 'weak';
+    strength: number;
+    createdAt: Date;
+    lastReinforced: Date;
+  }>;
+  offTopicInteractions: Array<{
+    query: string;
+    timestamp: Date;
+    similarity: number;
+  }>;
+}>();
+
+// DeepSeek
+let deepseek: DeepSeekProvider | null = null;
+if (config.deepseekApiKey) {
+  deepseek = new DeepSeekProvider(config.deepseekApiKey);
+  log('INFO', 'DeepSeek initialized', { model: 'deepseek-chat' });
+}
+
+function log(level: string, message: string, meta?: any) {
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level,
+    module: 'App',
+    message,
+    ...meta
+  };
+  logs.push(entry);
+  
+  const metaStr = meta ? JSON.stringify(meta, null, 2) : '';
+  console.log(`[${entry.timestamp}] [${level}] ${message} ${metaStr}`);
+  
+  const encoder = new TextEncoder();
+  const data = `data: ${JSON.stringify(entry)}\n\n`;
+  logClients.forEach(client => {
+    try { client.enqueue(encoder.encode(data)); } catch { logClients.delete(client); }
+  });
+}
+
+// CORS
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+function json(data: any, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders }
+  });
+}
+
+// Extract content from file based on type
+async function extractContent(file: File): Promise<string> {
+  const text = await file.text();
+  const type = file.name.split('.').pop()?.toLowerCase();
+  
+  log('DEBUG', 'Extracting content', { file: file.name, type, size: text.length });
+  
+  switch (type) {
+    case 'md':
+    case 'txt':
+      return text;
+    case 'json':
+      try {
+        const obj = JSON.parse(text);
+        return JSON.stringify(obj, null, 2);
+      } catch {
+        return text;
+      }
+    default:
+      return text.substring(0, 50000);
+  }
+}
+
+// Chunk content intelligently
+function chunkContent(content: string, docId: string, docName: string): Array<{id: string, content: string, docId: string, docName: string}> {
+  const chunks: Array<{id: string, content: string, docId: string, docName: string}> = [];
+  const paragraphs = content.split(/\n\s*\n/);
+  
+  let chunkId = 0;
+  let currentChunk = '';
+  
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+    
+    if (trimmed.length > 500) {
+      if (currentChunk) {
+        chunks.push({
+          id: `${docId}-chunk-${chunkId++}`,
+          content: currentChunk.trim(),
+          docId,
+          docName
+        });
+        currentChunk = '';
+      }
+      
+      const sentences = trimmed.match(/[^.!?]+[.!?]+/g) || [trimmed];
+      let sentenceChunk = '';
+      
+      for (const sentence of sentences) {
+        if ((sentenceChunk + sentence).length > 800) {
+          if (sentenceChunk) {
+            chunks.push({
+              id: `${docId}-chunk-${chunkId++}`,
+              content: sentenceChunk.trim(),
+              docId,
+              docName
+            });
+          }
+          sentenceChunk = sentence;
+        } else {
+          sentenceChunk += ' ' + sentence;
+        }
+      }
+      
+      if (sentenceChunk.trim()) {
+        chunks.push({
+          id: `${docId}-chunk-${chunkId++}`,
+          content: sentenceChunk.trim(),
+          docId,
+          docName
+        });
+      }
+    } else {
+      if ((currentChunk + '\n\n' + trimmed).length > 1000) {
+        chunks.push({
+          id: `${docId}-chunk-${chunkId++}`,
+          content: currentChunk.trim(),
+          docId,
+          docName
+        });
+        currentChunk = trimmed;
+      } else {
+        currentChunk += (currentChunk ? '\n\n' : '') + trimmed;
+      }
+    }
+  }
+  
+  if (currentChunk.trim()) {
+    chunks.push({
+      id: `${docId}-chunk-${chunkId++}`,
+      content: currentChunk.trim(),
+      docId,
+      docName
+    });
+  }
+  
+  return chunks;
+}
+
+// Find relevant chunks based on query
+function findRelevantChunks(query: string, projectId: string, limit = 5): Array<{id: string, content: string, docId: string, docName: string, relevance: number}> {
+  const queryLower = query.toLowerCase();
+  const queryWords = queryLower.split(/\s+/).filter(w => w.length > 3);
+  
+  const projectChunks = Array.from(chunks.values()).filter((c: any) => {
+    const doc = documents.get(c.docId);
+    return doc && (doc as any).projectId === projectId;
+  }) as Array<{id: string, content: string, docId: string, docName: string}>;
+  
+  const scored = projectChunks.map(chunk => {
+    const contentLower = chunk.content.toLowerCase();
+    let score = 0;
+    
+    if (contentLower.includes(queryLower)) {
+      score += 10;
+    }
+    
+    for (const word of queryWords) {
+      if (contentLower.includes(word)) {
+        score += 1;
+        if (chunk.content.startsWith('#') && chunk.content.toLowerCase().includes(word)) {
+          score += 2;
+        }
+      }
+    }
+    
+    const normalizedScore = score / (1 + chunk.content.length / 500);
+    
+    return {
+      ...chunk,
+      relevance: Math.min(normalizedScore / 3, 1)
+    };
+  });
+  
+  return scored
+    .filter(c => c.relevance > 0.1)
+    .sort((a, b) => b.relevance - a.relevance)
+    .slice(0, limit);
+}
+
+// Simple embedding using keyword extraction (placeholder for real embeddings)
+function extractKeywords(text: string): Set<string> {
+  const stopWords = new Set(['este', 'esta', 'esto', 'para', 'porque', 'como', 'cuando', 'donde', 'sobre', 'entre', 'desde', 'hasta', 'tambien', 'entonces', 'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'its', 'may', 'new', 'now', 'old', 'see', 'two', 'who', 'boy', 'did', 'she', 'use', 'her', 'way', 'many', 'oil', 'sit', 'set', 'run', 'eat', 'far', 'sea', 'eye', 'ago', 'off', 'too', 'any', 'say', 'man', 'try', 'ask', 'end', 'why', 'let', 'put', 'say', 'she', 'try', 'way', 'own', 'say', 'too', 'old', 'tell', 'very', 'when', 'come', 'could', 'would', 'there', 'their', 'what', 'said', 'each', 'which', 'will', 'about', 'if', 'than', 'them']);
+  
+  return new Set(
+    text.toLowerCase()
+      .replace(/[^\wáéíóúñü]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length > 4 && !stopWords.has(w) && !/^\d+$/.test(w))
+  );
+}
+
+// Calculate similarity between two texts (Jaccard similarity on keywords)
+function calculateSimilarity(text1: string, text2: string): number {
+  const keywords1 = extractKeywords(text1);
+  const keywords2 = extractKeywords(text2);
+  
+  const intersection = new Set([...keywords1].filter(x => keywords2.has(x)));
+  const union = new Set([...keywords1, ...keywords2]);
+  
+  return union.size === 0 ? 0 : intersection.size / union.size;
+}
+
+// Get or create project knowledge graph
+function getProjectKG(projectId: string) {
+  if (!projectKnowledgeGraphs.has(projectId)) {
+    projectKnowledgeGraphs.set(projectId, {
+      entities: new Map(),
+      relations: new Map(),
+      offTopicInteractions: []
+    });
+  }
+  return projectKnowledgeGraphs.get(projectId)!;
+}
+
+// Extract project theme from documents
+function extractProjectTheme(projectId: string): string {
+  const projectDocs = Array.from(documents.values()).filter((d: any) => d.projectId === projectId);
+  const allContent = projectDocs.map((d: any) => `${d.name} ${d.contentPreview || ''}`).join(' ');
+  return allContent;
+}
+
+// Assess relevance of interaction to project theme
+function assessRelevance(
+  query: string, 
+  response: string, 
+  projectId: string
+): {
+  similarity: number;
+  isOnTopic: boolean;
+  confidence: 'high' | 'medium' | 'low';
+  suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
+} {
+  const projectTheme = extractProjectTheme(projectId);
+  const interactionText = `${query} ${response}`;
+  
+  const similarity = calculateSimilarity(interactionText, projectTheme);
+  
+  let confidence: 'high' | 'medium' | 'low';
+  let suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
+  
+  if (similarity >= 0.85) {
+    confidence = 'high';
+    suggestedAction = 'enrich_kg';
+  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic) {
+    confidence = 'medium';
+    suggestedAction = 'enrich_kg';
+  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.generalMode) {
+    confidence = 'low';
+    suggestedAction = 'general_mode';
+  } else {
+    confidence = 'low';
+    suggestedAction = 'suggest_new_project';
+  }
+  
+  return {
+    similarity,
+    isOnTopic: similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic,
+    confidence,
+    suggestedAction
+  };
+}
+
+// Track off-topic interaction
+function trackOffTopicInteraction(projectId: string, query: string, relevance: { similarity: number }) {
+  const kg = getProjectKG(projectId);
+  kg.offTopicInteractions.push({
+    query,
+    timestamp: new Date(),
+    similarity: relevance.similarity
+  });
+  
+  // Clean old interactions (older than 7 days)
+  const cutoff = new Date(Date.now() - HYBRID_CONFIG.newProjectSuggestion.timeWindowDays * 24 * 60 * 60 * 1000);
+  kg.offTopicInteractions = kg.offTopicInteractions.filter(i => i.timestamp > cutoff);
+}
+
+// Check if should suggest new project
+function checkForNewProjectSuggestion(projectId: string): { suggest: boolean; theme?: string; count: number } {
+  const kg = getProjectKG(projectId);
+  
+  if (kg.offTopicInteractions.length < HYBRID_CONFIG.newProjectSuggestion.minInteractions) {
+    return { suggest: false, count: kg.offTopicInteractions.length };
+  }
+  
+  // Check consistency of off-topic theme
+  const queries = kg.offTopicInteractions.map(i => i.query);
+  let consistentQueries = 0;
+  
+  for (let i = 0; i < queries.length; i++) {
+    let consistent = 0;
+    for (let j = 0; j < queries.length; j++) {
+      if (i !== j && calculateSimilarity(queries[i], queries[j]) > 0.5) {
+        consistent++;
+      }
+    }
+    if (consistent >= 2) consistentQueries++;
+  }
+  
+  const consistency = consistentQueries / queries.length;
+  
+  if (consistency >= HYBRID_CONFIG.newProjectSuggestion.minConsistency) {
+    // Extract common theme from off-topic queries
+    const commonWords = extractKeywords(queries.join(' '));
+    const theme = Array.from(commonWords).slice(0, 5).join(' ');
+    
+    return { suggest: true, theme, count: queries.length };
+  }
+  
+  return { suggest: false, count: queries.length };
+}
+
+// Update knowledge graph with new information
+function updateProjectKnowledge(
+  projectId: string, 
+  query: string, 
+  response: string, 
+  chunks: Array<{ docName: string; content: string }>,
+  relevance: { similarity: number; confidence: string }
+) {
+  const kg = getProjectKG(projectId);
+  
+  // Extract entities from query and response
+  const queryKeywords = extractKeywords(query);
+  const responseKeywords = extractKeywords(response);
+  
+  // Add document entities
+  const docNames = new Set(chunks.map(c => c.docName));
+  docNames.forEach(docName => {
+    if (!kg.entities.has(docName)) {
+      kg.entities.set(docName, {
+        id: docName,
+        name: docName,
+        type: 'document',
+        relevance: 1.0,
+        createdAt: new Date(),
+        lastAccessed: new Date()
+      });
+    } else {
+      const entity = kg.entities.get(docName)!;
+      entity.lastAccessed = new Date();
+    }
+  });
+  
+  // Add extracted entities (keywords with high relevance)
+  const allKeywords = new Set([...queryKeywords, ...responseKeywords]);
+  allKeywords.forEach(keyword => {
+    if (keyword.length > 5 && !kg.entities.has(keyword)) {
+      kg.entities.set(keyword, {
+        id: keyword,
+        name: keyword,
+        type: 'extracted',
+        relevance: relevance.similarity,
+        createdAt: new Date(),
+        lastAccessed: new Date()
+      });
+    }
+  });
+  
+  // Create relations between entities mentioned together
+  const entityList = Array.from(allKeywords).filter(k => kg.entities.has(k));
+  for (let i = 0; i < entityList.length; i++) {
+    for (let j = i + 1; j < entityList.length; j++) {
+      const relationId = `${entityList[i]}->${entityList[j]}`;
+      if (!kg.relations.has(relationId)) {
+        kg.relations.set(relationId, {
+          source: entityList[i],
+          target: entityList[j],
+          type: relevance.similarity >= 0.85 ? 'relates' : 'weak',
+          strength: relevance.similarity,
+          createdAt: new Date(),
+          lastReinforced: new Date()
+        });
+      } else {
+        const relation = kg.relations.get(relationId)!;
+        relation.lastReinforced = new Date();
+        relation.strength = Math.min(relation.strength + 0.1, 1.0);
+      }
+    }
+  }
+  
+  log('DEBUG', 'Knowledge graph updated', {
+    projectId,
+    entities: kg.entities.size,
+    relations: kg.relations.size,
+    relevance: relevance.similarity
+  });
+}
+
+// Expand query with conversation context
+function expandQueryWithContext(query: string, history: Array<{role: string, content: string}>): string {
+  if (history.length < 2) return query;
+  
+  const queryLower = query.toLowerCase();
+  
+  const followUpIndicators = [
+    'y ', 'pero ', 'entonces ', 'además ', 'también ', 'como ', 'por qué ', 'porque ',
+    'and ', 'but ', 'so ', 'then ', 'also ', 'how ', 'why ', 'what about ', 'tell me more',
+    'puedes explicar', 'puedes aclarar', 'puedes dar', 'can you explain', 'can you clarify',
+    'elabora', 'expande', 'más detalles', 'more details', 'ejemplo', 'example',
+    'otro', 'another', 'siguiente', 'next', 'anterior', 'previous', 'it', 'that', 'this'
+  ];
+  
+  const isFollowUp = followUpIndicators.some(ind => 
+    queryLower.startsWith(ind) || queryLower.includes(' ' + ind)
+  ) || query.length < 50;
+  
+  if (!isFollowUp) return query;
+  
+  const recentMessages = history.slice(-4);
+  const keyTerms = new Set<string>();
+  
+  for (const msg of recentMessages) {
+    const words = msg.content.toLowerCase()
+      .replace(/[^\wáéíóúñü]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length > 5 && !['sobre', 'cuando', 'donde', 'porque', 'entonces', 'tambien', 'después'].includes(w));
+    
+    words.forEach(w => keyTerms.add(w));
+  }
+  
+  const contextTerms = Array.from(keyTerms).slice(0, 8).join(' ');
+  const expandedQuery = contextTerms ? `${query} ${contextTerms}` : query;
+  
+  log('DEBUG', 'Expanded follow-up query', { original: query, expanded: expandedQuery });
+  
+  return expandedQuery;
+}
+
+// Build system prompt based on coverage and mode
+function buildHybridSystemPrompt(
+  context: string,
+  docNames: string[],
+  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal'
+): string {
+  const docList = docNames.map((name, i) => `[${i + 1}] ${name}`).join('\n');
+  
+  const basePrompt = `Eres un asistente experto. Responde basándote en el contexto proporcionado.
+
+=== CONTEXTO DE DOCUMENTOS ===
+${context}
+=== FIN DEL CONTEXTO ===
+
+DOCUMENTOS REFERENCIADOS:
+${docList}
+
+`;
+
+  switch (coverage) {
+    case 'full':
+      return basePrompt + `REGLAS:
+1. Responde usando ÚNICAMENTE la información del CONTEXTO arriba
+2. Cita fuentes usando [1], [2], etc.
+3. Sé conciso y preciso`;
+
+    case 'high':
+      return basePrompt + `REGLAS:
+1. Usa PRIMARIAMENTE la información del CONTEXTO (≥ 70% de la respuesta)
+2. Puedes añadir CONEXIONES lógicas entre conceptos del contexto
+3. Cita fuentes usando [1], [2], etc.
+4. Marca cualquier aporte adicional como: "[Conexión: ...]"`;
+
+    case 'medium':
+      return basePrompt + `REGLAS:
+1. Usa la información del CONTEXTO como base (≥ 70%)
+2. Puedes EXPLICAR términos técnicos no definidos en los docs
+3. Puedes proporcionar EJEMPLOS que ilustren los conceptos
+4. Cita fuentes usando [1], [2], etc.
+5. Marca síntesis como: "[Síntesis: ...]" o "[Ejemplo: ...]"`;
+
+    case 'low':
+      return basePrompt + `REGLAS:
+1. Usa la información del CONTEXTO que tengas disponible
+2. INDICA explícitamente: "Los documentos mencionan brevemente que..."
+3. Puedes completar con conocimiento general del dominio
+4. Marca claramente: "[Ampliación: ...]" cuando añadas información
+5. NUNCA contradigas los documentos`;
+
+    case 'minimal':
+      return basePrompt + `REGLAS:
+1. INDICA: "Los documentos no contienen información sobre este tema"
+2. Ofrece responder con conocimiento general si el usuario lo desea
+3. NO inventes que los documentos dicen algo que no dicen`;
+  }
+}
+
+// Estimate coverage of query by chunks
+function estimateCoverage(
+  query: string, 
+  chunks: Array<{ relevance: number; content: string }>
+): 'full' | 'high' | 'medium' | 'low' | 'minimal' {
+  if (chunks.length === 0) return 'minimal';
+  
+  const totalRelevance = chunks.reduce((sum, c) => sum + c.relevance, 0);
+  const avgRelevance = totalRelevance / chunks.length;
+  
+  // Check if query keywords are well covered
+  const queryKeywords = extractKeywords(query);
+  let coveredKeywords = 0;
+  
+  for (const keyword of queryKeywords) {
+    for (const chunk of chunks) {
+      if (chunk.content.toLowerCase().includes(keyword)) {
+        coveredKeywords++;
+        break;
+      }
+    }
+  }
+  
+  const coverageRatio = queryKeywords.size > 0 ? coveredKeywords / queryKeywords.size : 0;
+  
+  if (avgRelevance > 0.8 && coverageRatio > 0.8) return 'full';
+  if (avgRelevance > 0.6 && coverageRatio > 0.6) return 'high';
+  if (avgRelevance > 0.4 && coverageRatio > 0.4) return 'medium';
+  if (avgRelevance > 0.2 || coverageRatio > 0.2) return 'low';
+  return 'minimal';
+}
+
+// Query DeepSeek with hybrid strategy
+async function queryWithDeepSeek(
+  query: string, 
+  context: string, 
+  history: Array<{role: string, content: string}>,
+  docNames: string[],
+  mode: 'project_knowledge' | 'general_conversation',
+  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal'
+): Promise<{content: string; mode: string; coverage: string}> {
+  
+  if (!deepseek) {
+    return {
+      content: `Respuesta simulada:\n\nBasado en:\n${docNames.join(', ')}\n\nPregunta: ${query}`,
+      mode: 'simulated',
+      coverage: coverage
+    };
+  }
+  
+  let systemPrompt: string;
+  
+  if (mode === 'general_conversation') {
+    systemPrompt = `Eres un asistente experto. Los documentos del proyecto no cubren este tema específico.
+
+REGLAS:
+1. Responde con tu conocimiento general
+2. INDICA claramente: "Este tema está fuera del alcance de los documentos del proyecto"
+3. Sé útil pero no inventes información específica
+4. Si el usuario quiere información basada en documentos, indica que no hay documentos relevantes cargados`;
+  } else {
+    systemPrompt = buildHybridSystemPrompt(context, docNames, coverage);
+  }
+  
+  const messages = [
+    { role: 'system' as const, content: systemPrompt },
+    ...history.slice(-4),
+    { role: 'user' as const, content: query }
+  ];
+  
+  try {
+    const response = await deepseek.chat(messages, { temperature: 0.3, maxTokens: 1500 });
+    
+    log('INFO', 'DeepSeek response', { 
+      tokens: response.tokensUsed,
+      mode,
+      coverage
+    });
+    
+    return {
+      content: response.content,
+      mode,
+      coverage
+    };
+  } catch (error) {
+    log('ERROR', 'DeepSeek failed', { error: error instanceof Error ? error.message : 'Unknown' });
+    throw error;
+  }
+}
+
+// API Router
+async function handleApi(req: Request): Promise<Response | null> {
+  const url = new URL(req.url);
+  const pathname = url.pathname;
+  const method = req.method;
+  
+  if (method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+  
+  try {
+    // GET /api/projects
+    if (pathname === '/api/projects' && method === 'GET') {
+      return json(Array.from(projects.values()));
+    }
+    
+    // POST /api/projects
+    if (pathname === '/api/projects' && method === 'POST') {
+      const body = await req.json();
+      const project = {
+        id: crypto.randomUUID(),
+        name: body.name,
+        description: body.description || '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      projects.set(project.id, project);
+      
+      // Initialize knowledge graph for project
+      projectKnowledgeGraphs.set(project.id, {
+        entities: new Map(),
+        relations: new Map(),
+        offTopicInteractions: []
+      });
+      
+      log('INFO', 'Project created', { id: project.id, name: project.name });
+      return json(project, 201);
+    }
+    
+    // GET /api/projects/:id
+    const projectGetMatch = pathname.match(/^\/api\/projects\/([^\/]+)$/);
+    if (projectGetMatch && method === 'GET') {
+      const project = projects.get(projectGetMatch[1]);
+      if (!project) return json({ error: 'Not found' }, 404);
+      return json(project);
+    }
+    
+    // GET /api/projects/:id/documents
+    const projectDocsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/documents$/);
+    if (projectDocsMatch && method === 'GET') {
+      const docs = Array.from(documents.values()).filter((d: any) => d.projectId === projectDocsMatch[1]);
+      return json(docs);
+    }
+    
+    // POST /api/projects/:id/documents
+    if (projectDocsMatch && method === 'POST') {
+      const formData = await req.formData();
+      const file = formData.get('file') as File;
+      if (!file) return json({ error: 'No file provided' }, 400);
+      
+      log('INFO', 'Uploading document', { name: file.name, size: file.size });
+      
+      const content = await extractContent(file);
+      
+      const doc = {
+        id: crypto.randomUUID(),
+        projectId: projectDocsMatch[1],
+        name: file.name,
+        fileName: file.name,
+        type: file.name.split('.').pop() || 'unknown',
+        size: file.size,
+        fileSize: file.size,
+        contentPreview: content.substring(0, 200) + '...',
+        status: 'indexed',
+        chunkCount: 0,
+        tokenCount: Math.ceil(content.length / 4),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      
+      const docChunks = chunkContent(content, doc.id, doc.name);
+      doc.chunkCount = docChunks.length;
+      
+      for (const chunk of docChunks) {
+        chunks.set(chunk.id, chunk);
+      }
+      
+      documents.set(doc.id, doc);
+      
+      // Update knowledge graph with document entity
+      const kg = getProjectKG(projectDocsMatch[1]);
+      kg.entities.set(doc.name, {
+        id: doc.name,
+        name: doc.name,
+        type: 'document',
+        relevance: 1.0,
+        createdAt: new Date(),
+        lastAccessed: new Date()
+      });
+      
+      log('INFO', 'Document indexed', { id: doc.id, chunks: docChunks.length });
+      
+      return json(doc, 201);
+    }
+    
+    // GET /api/projects/:id/stats
+    const projectStatsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/stats$/);
+    if (projectStatsMatch && method === 'GET') {
+      const docs = Array.from(documents.values()).filter((d: any) => d.projectId === projectStatsMatch[1]);
+      const docChunks = Array.from(chunks.values()).filter((c: any) => {
+        const doc = documents.get(c.docId);
+        return doc && (doc as any).projectId === projectStatsMatch[1];
+      });
+      
+      const kg = getProjectKG(projectStatsMatch[1]);
+      
+      return json({
+        documentCount: docs.length,
+        chunkCount: docChunks.length,
+        queryCount: logs.filter(l => l.message === 'Query processed').length,
+        storageSize: docs.reduce((sum: number, d: any) => sum + (d.fileSize || 0), 0),
+        knowledgeGraph: {
+          entities: kg.entities.size,
+          relations: kg.relations.size
+        }
+      });
+    }
+    
+    // GET /api/projects/:id/knowledge-graph
+    const projectKGMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/knowledge-graph$/);
+    if (projectKGMatch && method === 'GET') {
+      const kg = getProjectKG(projectKGMatch[1]);
+      return json({
+        entities: Array.from(kg.entities.values()),
+        relations: Array.from(kg.relations.values())
+      });
+    }
+    
+    // POST /api/query
+    if (pathname === '/api/query' && method === 'POST') {
+      const body = await req.json() as any;
+      const { projectId, query, sessionId, useThinking } = body;
+      
+      log('INFO', 'Query received', { projectId, query: query?.substring(0, 50), sessionId });
+      
+      let session = sessions.get(sessionId);
+      if (!session) {
+        session = { id: sessionId || crypto.randomUUID(), messages: [] };
+        sessions.set(session.id, session);
+        log('DEBUG', 'New session created', { sessionId: session.id });
+      }
+      
+      // Expand query with context for better retrieval
+      const expandedQuery = expandQueryWithContext(query, session.messages);
+      
+      // Find relevant chunks
+      const relevantChunks = findRelevantChunks(expandedQuery, projectId, 5);
+      const context = relevantChunks.map(c => 
+        `[Documento: ${c.docName}]\n${c.content}`
+      ).join('\n\n---\n\n');
+      const docNames = [...new Set(relevantChunks.map(c => c.docName))];
+      
+      // Estimate coverage
+      const coverage = estimateCoverage(query, relevantChunks);
+      
+      // Assess relevance to project theme
+      const relevance = assessRelevance(query, '', projectId);
+      
+      // Determine mode based on relevance
+      const mode: 'project_knowledge' | 'general_conversation' = 
+        relevance.isOnTopic ? 'project_knowledge' : 'general_conversation';
+      
+      log('DEBUG', 'Query analysis', { 
+        chunks: relevantChunks.length, 
+        coverage,
+        relevance: relevance.similarity,
+        mode
+      });
+      
+      // Query with hybrid strategy
+      const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage);
+      
+      // Update session history
+      session.messages.push({ role: 'user', content: query });
+      session.messages.push({ role: 'assistant', content: result.content });
+      
+      if (session.messages.length > 10) {
+        session.messages = session.messages.slice(-10);
+      }
+      
+      // Handle knowledge graph and off-topic tracking
+      let newProjectSuggestion = null;
+      
+      if (relevance.isOnTopic) {
+        // Enrich knowledge graph
+        updateProjectKnowledge(projectId, query, result.content, relevantChunks, relevance);
+      } else {
+        // Track off-topic interaction
+        trackOffTopicInteraction(projectId, query, relevance);
+        
+        // Check if should suggest new project
+        const suggestion = checkForNewProjectSuggestion(projectId);
+        if (suggestion.suggest) {
+          newProjectSuggestion = {
+            message: `He notado que has estado preguntando frecuentemente sobre "${suggestion.theme}". ¿Te gustaría crear un nuevo proyecto para este tema?`,
+            suggestedTheme: suggestion.theme,
+            interactionCount: suggestion.count
+          };
+        }
+      }
+      
+      log('INFO', 'Query processed', { 
+        sessionId: session.id, 
+        historyLength: session.messages.length,
+        mode,
+        relevance: relevance.similarity
+      });
+      
+      return json({
+        content: result.content,
+        sources: relevantChunks.map(c => ({
+          chunkId: c.id,
+          documentId: c.docId,
+          documentName: c.docName,
+          content: c.content.substring(0, 100) + '...',
+          relevance: c.relevance
+        })),
+        confidence: relevantChunks.length > 0 ? 'high' : 'low',
+        sessionId: session.id,
+        mode: result.mode,
+        coverage: result.coverage,
+        relevance: relevance.similarity,
+        newProjectSuggestion,
+        thinking: useThinking ? `Chunks: ${relevantChunks.length}, Relevancia: ${Math.round(relevance.similarity * 100)}%` : undefined
+      });
+    }
+    
+    // POST /api/query/stream
+    if (pathname === '/api/query/stream' && method === 'POST') {
+      const body = await req.json() as any;
+      const { projectId, query, sessionId } = body;
+      
+      log('INFO', 'Streaming query', { projectId, query: query?.substring(0, 50) });
+      
+      const stream = new ReadableStream({
+        async start(controller) {
+          const encoder = new TextEncoder();
+          
+          try {
+            let session = sessions.get(sessionId);
+            if (!session) {
+              session = { id: sessionId || crypto.randomUUID(), messages: [] };
+              sessions.set(session.id, session);
+            }
+            
+            const expandedQuery = expandQueryWithContext(query, session.messages);
+            const relevantChunks = findRelevantChunks(expandedQuery, projectId, 5);
+            const context = relevantChunks.map(c => `[${c.docName}]\n${c.content}`).join('\n\n');
+            const docNames = [...new Set(relevantChunks.map(c => c.docName))];
+            
+            const coverage = estimateCoverage(query, relevantChunks);
+            const relevance = assessRelevance(query, '', projectId);
+            const mode = relevance.isOnTopic ? 'project_knowledge' : 'general_conversation';
+            
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}%` })}\n\n`));
+            
+            const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage);
+            
+            // Stream response word by word
+            const words = result.content.split(' ');
+            let currentContent = '';
+            
+            for (let i = 0; i < words.length; i++) {
+              currentContent += (i > 0 ? ' ' : '') + words[i];
+              if ((i + 1) % 3 === 0 || i === words.length - 1) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'content', content: currentContent })}\n\n`));
+                await new Promise(r => setTimeout(r, 30));
+              }
+            }
+            
+            session.messages.push({ role: 'user', content: query });
+            session.messages.push({ role: 'assistant', content: result.content });
+            if (session.messages.length > 10) session.messages = session.messages.slice(-10);
+            
+            // Handle KG updates
+            if (relevance.isOnTopic) {
+              updateProjectKnowledge(projectId, query, result.content, relevantChunks, relevance);
+            } else {
+              trackOffTopicInteraction(projectId, query, relevance);
+            }
+            
+            const suggestion = checkForNewProjectSuggestion(projectId);
+            
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ 
+              type: 'sources', 
+              sources: relevantChunks.map(c => ({ documentName: c.docName, relevance: c.relevance })),
+              mode,
+              relevance: relevance.similarity,
+              newProjectSuggestion: suggestion.suggest ? suggestion.theme : null
+            })}\n\n`));
+            
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'complete', confidence: 'high', sessionId: session.id })}\n\n`));
+            controller.close();
+            
+          } catch (error) {
+            log('ERROR', 'Stream error', { error: error instanceof Error ? error.message : 'Unknown' });
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'error', message: 'Error en streaming' })}\n\n`));
+            controller.close();
+          }
+        }
+      });
+      
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          ...corsHeaders,
+        },
+      });
+    }
+    
+    // GET /api/stats
+    if (pathname === '/api/stats' && method === 'GET') {
+      return json({
+        projects: projects.size,
+        documents: documents.size,
+        chunks: chunks.size,
+        sessions: sessions.size,
+      });
+    }
+    
+    // GET /api/logs
+    if (pathname === '/api/logs' && method === 'GET') {
+      const url = new URL(req.url);
+      const limit = parseInt(url.searchParams.get('limit') || '100');
+      return json(logs.slice(-limit));
+    }
+    
+    // GET /api/logs/stream
+    if (pathname === '/api/logs/stream' && method === 'GET') {
+      const stream = new ReadableStream({
+        start(controller) {
+          logClients.add(controller);
+          const encoder = new TextEncoder();
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'connected' })}\n\n`));
+        },
+        cancel(controller) {
+          logClients.delete(controller);
+        },
+      });
+      
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          ...corsHeaders,
+        },
+      });
+    }
+    
+    // GET /api/documents/:id/chunks
+    const docChunksMatch = pathname.match(/^\/api\/documents\/([^\/]+)\/chunks$/);
+    if (docChunksMatch && method === 'GET') {
+      const docId = docChunksMatch[1];
+      const doc = documents.get(docId);
+      if (!doc) return json({ error: 'Document not found' }, 404);
+      
+      const docChunks = Array.from(chunks.values())
+        .filter((c: any) => c.docId === docId)
+        .map((c: any) => ({
+          id: c.id,
+          content: c.content.substring(0, 200) + (c.content.length > 200 ? '...' : ''),
+          docId: c.docId,
+          docName: c.docName,
+        }));
+      
+      return json(docChunks);
+    }
+    
+    return null;
+  } catch (error) {
+    log('ERROR', 'API Error', { error: error instanceof Error ? error.message : 'Unknown', pathname, method });
+    return json({ error: 'Internal Server Error', details: error instanceof Error ? error.message : 'Unknown' }, 500);
+  }
+}
+
+// Static files
+async function serveStatic(pathname: string): Promise<Response> {
+  if (pathname.includes('..')) return new Response('Forbidden', { status: 403 });
+  
+  let filePath = pathname === '/' ? '/index.html' : pathname;
+  const fullPath = join(import.meta.dir, '../../web/dist', filePath);
+  
+  try {
+    const f = file(fullPath);
+    const ext = filePath.split('.').pop() || '';
+    const contentType = {
+      'html': 'text/html', 'js': 'application/javascript', 'css': 'text/css',
+      'json': 'application/json', 'png': 'image/png', 'jpg': 'image/jpeg',
+      'svg': 'image/svg+xml', 'ico': 'image/x-icon',
+    }[ext] || 'application/octet-stream';
+    
+    return new Response(f, { headers: { 'Content-Type': contentType } });
+  } catch {
+    try {
+      const indexFile = file(join(import.meta.dir, '../../web/dist/index.html'));
+      return new Response(indexFile, { headers: { 'Content-Type': 'text/html' } });
+    } catch {
+      return new Response('Not Found', { status: 404 });
+    }
+  }
+}
+
+// Start server
+serve({
+  port: PORT,
+  async fetch(req) {
+    const url = new URL(req.url);
+    
+    const apiResponse = await handleApi(req);
+    if (apiResponse) return apiResponse;
+    
+    return serveStatic(url.pathname);
+  },
+});
+
+log('INFO', `RoboRAG server running on port ${PORT}`);
+log('INFO', 'Hybrid strategy active', { 
+  ratio: HYBRID_CONFIG.ratio,
+  relevanceThreshold: HYBRID_CONFIG.relevanceThresholds.onTopic 
+});

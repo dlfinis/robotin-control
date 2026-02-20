@@ -1,0 +1,444 @@
+<template>
+  <header class="app-header">
+    <div class="header-left">
+      <Button
+        icon="pi pi-bars"
+        text
+        rounded
+        @click="$emit('toggle-sidebar')"
+        class="menu-btn"
+      />
+      <router-link to="/" class="logo">
+        <i class="pi pi-database"></i>
+        <span>RoboRAG</span>
+      </router-link>
+    </div>
+    
+    <div class="header-right">
+      <Button
+        :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
+        text
+        rounded
+        @click="toggleTheme"
+        v-tooltip="isDark ? 'Light mode' : 'Dark mode'"
+      />
+      
+      <Button
+        icon="pi pi-cog"
+        text
+        rounded
+        @click="openSettings"
+        v-tooltip="'Settings'"
+      />
+      
+      <Button
+        icon="pi pi-user"
+        text
+        rounded
+        v-tooltip="'Profile'"
+      />
+    </div>
+    
+    <!-- Settings Dialog -->
+    <Dialog 
+      v-model:visible="showSettings" 
+      header="⚙️ Settings" 
+      modal
+      :style="{ width: '500px' }"
+      :closable="true"
+      :dismissableMask="true"
+      class="settings-dialog"
+    >
+      <div class="settings-content">
+        <!-- API Configuration -->
+        <div class="settings-section">
+          <h4 class="section-title">
+            <i class="pi pi-server"></i>
+            API Configuration
+          </h4>
+          
+          <div class="setting-item">
+            <label>API Base URL</label>
+            <InputText 
+              v-model="settings.apiUrl" 
+              placeholder="http://localhost:3456/api"
+              class="w-full"
+            />
+            <small class="help-text">The base URL for the RoboRAG API server</small>
+          </div>
+        </div>
+
+        <!-- LLM Configuration -->
+        <div class="settings-section">
+          <h4 class="section-title">
+            <i class="pi pi-bolt"></i>
+            LLM Configuration
+          </h4>
+          
+          <div class="setting-item">
+            <label>Model Provider</label>
+            <Dropdown
+              v-model="settings.provider"
+              :options="providerOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+            />
+          </div>
+          
+          <div class="setting-item">
+            <label>Model Name</label>
+            <Dropdown
+              v-model="settings.model"
+              :options="modelOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+              :disabled="settings.provider !== 'deepseek'"
+            />
+            <small class="help-text" v-if="settings.provider !== 'deepseek'">
+              Model selection is only available for DeepSeek provider
+            </small>
+          </div>
+          
+          <div class="setting-item">
+            <label>Reasoning Mode</label>
+            <ToggleButton 
+              v-model="settings.reasoning"
+              onLabel="Enabled"
+              offLabel="Disabled"
+              onIcon="pi pi-check"
+              offIcon="pi pi-times"
+              class="reasoning-toggle"
+            />
+            <small class="help-text">
+              Shows the AI's thinking process before the final answer
+            </small>
+          </div>
+        </div>
+
+        <!-- Appearance -->
+        <div class="settings-section">
+          <h4 class="section-title">
+            <i class="pi pi-palette"></i>
+            Appearance
+          </h4>
+          
+          <div class="setting-item">
+            <label>Theme</label>
+            <Dropdown
+              v-model="settings.theme"
+              :options="themeOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+            />
+          </div>
+        </div>
+      </div>
+      
+      <template #footer>
+        <div class="dialog-footer">
+          <Button 
+            label="Reset to Defaults" 
+            text 
+            severity="secondary"
+            @click="resetSettings" 
+            class="mr-auto"
+          />
+          <Button 
+            label="Cancel" 
+            text 
+            @click="showSettings = false" 
+          />
+          <Button 
+            label="Save Changes" 
+            @click="saveSettings" 
+            :loading="saving"
+          />
+        </div>
+      </template>
+    </Dialog>
+  </header>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, computed, onMounted } from 'vue';
+import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
+import Dropdown from 'primevue/dropdown';
+import InputText from 'primevue/inputtext';
+import ToggleButton from 'primevue/togglebutton';
+import { useToast } from 'primevue/usetoast';
+
+const props = defineProps<{
+  sidebarOpen: boolean;
+}>();
+
+const emit = defineEmits<{
+  'toggle-sidebar': [];
+  'settings-changed': [settings: any];
+}>();
+
+const toast = useToast();
+
+const showSettings = ref(false);
+const isDark = ref(false);
+const saving = ref(false);
+
+// Default settings
+const defaultSettings = {
+  apiUrl: 'http://localhost:3456/api',
+  provider: 'deepseek',
+  model: 'deepseek-chat',
+  reasoning: false,
+  theme: 'aura-light-blue',
+};
+
+// Reactive settings object
+const settings = reactive({ ...defaultSettings });
+
+const themeOptions = [
+  { label: '☀️ Light Blue', value: 'aura-light-blue' },
+  { label: '🌙 Dark Blue', value: 'aura-dark-blue' },
+  { label: '💜 Light Purple', value: 'aura-light-purple' },
+  { label: '🔮 Dark Purple', value: 'aura-dark-purple' },
+];
+
+const providerOptions = [
+  { label: '🧠 DeepSeek', value: 'deepseek' },
+  { label: '🖥️ LM Studio (Local)', value: 'lmstudio' },
+];
+
+const modelOptions = computed(() => {
+  if (settings.provider === 'deepseek') {
+    return [
+      { label: 'DeepSeek Chat (General)', value: 'deepseek-chat' },
+      { label: 'DeepSeek Reasoner (Advanced)', value: 'deepseek-reasoner' },
+    ];
+  }
+  return [];
+});
+
+function openSettings() {
+  // Load current settings from localStorage
+  const saved = localStorage.getItem('roborag_settings');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      Object.assign(settings, parsed);
+    } catch (e) {
+      console.error('Failed to parse settings:', e);
+    }
+  }
+  showSettings.value = true;
+}
+
+function toggleTheme() {
+  isDark.value = !isDark.value;
+  document.documentElement.classList.toggle('dark', isDark.value);
+}
+
+async function saveSettings() {
+  saving.value = true;
+  
+  try {
+    // Save to localStorage
+    localStorage.setItem('roborag_settings', JSON.stringify(settings));
+    
+    // Apply theme
+    const themeLink = document.querySelector('link[href*="primevue/resources/themes"]') as HTMLLinkElement;
+    if (themeLink) {
+      themeLink.href = themeLink.href.replace(/aura-[\w-]+/, settings.theme);
+    }
+    
+    // Notify parent component
+    emit('settings-changed', { ...settings });
+    
+    toast.add({
+      severity: 'success',
+      summary: 'Settings Saved',
+      detail: 'Your preferences have been updated',
+      life: 3000,
+    });
+    
+    showSettings.value = false;
+  } catch (error) {
+    toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'Failed to save settings',
+      life: 3000,
+    });
+  } finally {
+    saving.value = false;
+  }
+}
+
+function resetSettings() {
+  Object.assign(settings, defaultSettings);
+  toast.add({
+    severity: 'info',
+    summary: 'Settings Reset',
+    detail: 'Default values restored. Click Save to apply.',
+    life: 3000,
+  });
+}
+
+onMounted(() => {
+  // Check for saved theme preference
+  const saved = localStorage.getItem('roborag_settings');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      isDark.value = parsed.theme?.includes('dark') || false;
+      if (isDark.value) {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) {
+      console.error('Failed to parse settings:', e);
+    }
+  }
+});
+</script>
+
+<style scoped>
+.app-header {
+  height: 60px;
+  background-color: var(--surface-card);
+  border-bottom: 1px solid var(--surface-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+  flex-shrink: 0;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-color);
+  text-decoration: none;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.logo i {
+  color: var(--primary-color);
+  font-size: 1.5rem;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Settings Dialog Styles */
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 0.5rem 0;
+}
+
+.settings-section {
+  background: var(--surface-ground);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--surface-border);
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-color);
+  margin: 0 0 1rem 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--surface-border);
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.section-title i {
+  color: var(--primary-color);
+}
+
+.setting-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.setting-item:last-child {
+  margin-bottom: 0;
+}
+
+.setting-item label {
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--text-color);
+}
+
+.setting-item .help-text {
+  color: var(--text-color-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.dialog-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+:deep(.p-dialog-content) {
+  padding: 1.5rem !important;
+}
+
+:deep(.p-dialog-footer) {
+  padding: 1rem 1.5rem !important;
+  border-top: 1px solid var(--surface-border);
+}
+
+:deep(.p-dialog-header) {
+  padding: 1.25rem 1.5rem !important;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.w-full {
+  width: 100%;
+}
+
+.flex {
+  display: flex;
+}
+
+.items-center {
+  align-items: center;
+}
+
+.gap-2 {
+  gap: 0.5rem;
+}
+
+.mr-auto {
+  margin-right: auto;
+}
+
+.reasoning-toggle {
+  width: 120px;
+}
+</style>
