@@ -135,6 +135,27 @@
             />
           </div>
         </div>
+
+        <!-- Example Project -->
+        <div class="settings-section">
+          <h4 class="section-title">
+            <i class="pi pi-book"></i>
+            Example Project
+          </h4>
+          
+          <div class="setting-item">
+            <p class="help-text mb-2">
+              Load "El Arte de Vender" - a sample project with 3 documents about sales techniques.
+            </p>
+            <Button 
+              label="Load Example Project" 
+              icon="pi pi-download"
+              @click="loadExampleProject"
+              :loading="loadingExample"
+              class="w-full"
+            />
+          </div>
+        </div>
       </div>
       
       <template #footer>
@@ -185,6 +206,7 @@ const toast = useToast();
 const showSettings = ref(false);
 const isDark = ref(false);
 const saving = ref(false);
+const loadingExample = ref(false);
 
 // Default settings
 const defaultSettings = {
@@ -283,6 +305,44 @@ function resetSettings() {
     detail: 'Default values restored. Click Save to apply.',
     life: 3000,
   });
+}
+
+async function loadExampleProject() {
+  loadingExample.value = true;
+  
+  try {
+    const response = await fetch(`${settings.apiUrl}/projects/load-example`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    
+    const data = await response.json();
+    
+    if (response.ok) {
+      toast.add({
+        severity: 'success',
+        summary: 'Example Project Loaded',
+        detail: data.message,
+        life: 3000,
+      });
+      
+      // Notify parent to refresh projects list
+      emit('settings-changed', { ...settings, reloadProjects: true });
+      
+      showSettings.value = false;
+    } else {
+      throw new Error(data.error || 'Failed to load example');
+    }
+  } catch (error) {
+    toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: error instanceof Error ? error.message : 'Failed to load example project',
+      life: 3000,
+    });
+  } finally {
+    loadingExample.value = false;
+  }
 }
 
 onMounted(() => {

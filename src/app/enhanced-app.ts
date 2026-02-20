@@ -107,6 +107,95 @@ function json(data: any, status = 200) {
   });
 }
 
+// Load example project "El Arte de Vender"
+async function loadExampleProject(): Promise<{project: any, documents: any[]}> {
+  const projectId = crypto.randomUUID();
+  const project = {
+    id: projectId,
+    name: 'El Arte de Vender',
+    description: 'Libro de Carlos Méndez sobre técnicas de venta - Proyecto de ejemplo',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    isExample: true
+  };
+  
+  projects.set(projectId, project);
+  
+  // Initialize knowledge graph
+  projectKnowledgeGraphs.set(projectId, {
+    entities: new Map(),
+    relations: new Map(),
+    offTopicInteractions: []
+  });
+  
+  const exampleFiles = [
+    { name: '01-resumen-libro.md', title: 'Resumen del Libro' },
+    { name: '02-casos-exito.md', title: 'Casos de Éxito' },
+    { name: '03-tecnicas-cierre.md', title: 'Técnicas de Cierre' }
+  ];
+  
+  const createdDocs = [];
+  
+  for (const fileInfo of exampleFiles) {
+    try {
+      const filePath = join(import.meta.dir, '../../examples/el-arte-de-vender', fileInfo.name);
+      const content = await Bun.file(filePath).text();
+      
+      const doc = {
+        id: crypto.randomUUID(),
+        projectId: projectId,
+        name: fileInfo.name,
+        fileName: fileInfo.name,
+        title: fileInfo.title,
+        type: 'md',
+        size: content.length,
+        fileSize: content.length,
+        contentPreview: content.substring(0, 200) + '...',
+        status: 'indexed',
+        chunkCount: 0,
+        tokenCount: Math.ceil(content.length / 4),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      
+      // Create chunks
+      const docChunks = chunkContent(content, doc.id, doc.name);
+      doc.chunkCount = docChunks.length;
+      
+      // Store chunks
+      for (const chunk of docChunks) {
+        chunks.set(chunk.id, chunk);
+      }
+      
+      documents.set(doc.id, doc);
+      createdDocs.push(doc);
+      
+      // Add to knowledge graph
+      const kg = getProjectKG(projectId);
+      kg.entities.set(doc.name, {
+        id: doc.name,
+        name: doc.name,
+        type: 'document',
+        relevance: 1.0,
+        createdAt: new Date(),
+        lastAccessed: new Date()
+      });
+      
+      log('INFO', 'Example document loaded', { name: fileInfo.name, chunks: docChunks.length });
+    } catch (err) {
+      log('ERROR', 'Failed to load example document', { file: fileInfo.name, error: err });
+    }
+  }
+  
+  log('INFO', 'Example project loaded', { 
+    projectId, 
+    name: project.name, 
+    documents: createdDocs.length 
+  });
+  
+  return { project, documents: createdDocs };
+}
+
 // Extract content from file based on type
 async function extractContent(file: File): Promise<string> {
   const text = await file.text();
@@ -681,6 +770,31 @@ async function handleApi(req: Request): Promise<Response | null> {
       
       log('INFO', 'Project created', { id: project.id, name: project.name });
       return json(project, 201);
+    }
+    
+    // POST /api/projects/load-example
+    if (pathname === '/api/projects/load-example' && method === 'POST') {
+      try {
+        // Check if example project already exists
+        const existingExample = Array.from(projects.values()).find((p: any) => p.isExample);
+        if (existingExample) {
+          return json({ 
+            message: 'Example project already exists',
+            project: existingExample
+          });
+        }
+        
+        const { project, documents: exampleDocs } = await loadExampleProject();
+        
+        return json({
+          message: 'Example project loaded successfully',
+          project,
+          documents: exampleDocs
+        }, 201);
+      } catch (error) {
+        log('ERROR', 'Failed to load example project', { error: error instanceof Error ? error.message : 'Unknown' });
+        return json({ error: 'Failed to load example project' }, 500);
+      }
     }
     
     // GET /api/projects/:id

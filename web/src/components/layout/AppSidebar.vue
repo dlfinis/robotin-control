@@ -4,13 +4,21 @@
       <router-link
         v-for="route in navRoutes"
         :key="route.name"
-        :to="{ name: route.name }"
+        :to="isRouteDisabled(route) ? '' : { name: route.name }"
         class="nav-item"
-        :class="{ active: $route.name === route.name }"
-        @click="$emit('close')"
+        :class="{ 
+          active: $route.name === route.name,
+          disabled: isRouteDisabled(route)
+        }"
+        @click="handleNavClick(route)"
       >
         <i :class="route.meta?.icon"></i>
         <span class="nav-label">{{ route.meta?.title }}</span>
+        <i 
+          v-if="isRouteDisabled(route)" 
+          class="pi pi-lock disabled-icon"
+          v-tooltip="'Select a project to access'"
+        ></i>
       </router-link>
     </nav>
     
@@ -29,20 +37,26 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { routes } from '@/router';
 import { useProjectStore } from '@/stores/projects';
+import { useToast } from 'primevue/usetoast';
 
 defineProps<{
   open: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   close: [];
 }>();
 
 const $route = useRoute();
+const router = useRouter();
 const projectStore = useProjectStore();
+const toast = useToast();
+
+// Routes that require a project to be selected
+const projectRequiredRoutes = ['Query', 'Memory', 'KnowledgeGraph', 'Documents'];
 
 const navRoutes = computed(() => {
   const appRoute = routes.find(r => r.path === '/');
@@ -52,6 +66,24 @@ const navRoutes = computed(() => {
     (r: any) => r.meta?.icon && !r.meta?.hideInNav
   );
 });
+
+function isRouteDisabled(route: any): boolean {
+  return projectRequiredRoutes.includes(route.name) && !projectStore.currentProject;
+}
+
+function handleNavClick(route: any) {
+  if (isRouteDisabled(route)) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Project Required',
+      detail: 'Please select or create a project to access this feature',
+      life: 3000,
+    });
+    // Navigate to projects page
+    router.push('/projects');
+  }
+  emit('close');
+}
 </script>
 
 <style scoped>
@@ -80,16 +112,26 @@ const navRoutes = computed(() => {
   border-radius: 0.5rem;
   color: var(--text-color);
   text-decoration: none;
-  transition: background-color 0.2s, color 0.2s;
+  transition: background-color 0.2s, color 0.2s, opacity 0.2s;
 }
 
-.nav-item:hover {
+.nav-item:hover:not(.disabled) {
   background-color: var(--surface-hover);
 }
 
 .nav-item.active {
   background-color: var(--primary-color);
   color: var(--primary-color-text);
+}
+
+.nav-item.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  color: var(--text-color-secondary);
+}
+
+.nav-item.disabled:hover {
+  background-color: var(--surface-card);
 }
 
 .nav-item i {
@@ -101,6 +143,12 @@ const navRoutes = computed(() => {
 .nav-label {
   font-size: 0.9375rem;
   font-weight: 500;
+  flex: 1;
+}
+
+.disabled-icon {
+  font-size: 0.875rem !important;
+  color: var(--orange-500);
 }
 
 .sidebar-footer {
@@ -135,6 +183,9 @@ const navRoutes = computed(() => {
   padding: 0.75rem;
   color: var(--text-color-secondary);
   font-size: 0.875rem;
+  background-color: var(--orange-50);
+  border-radius: 0.5rem;
+  border: 1px dashed var(--orange-200);
 }
 
 .no-project i {
