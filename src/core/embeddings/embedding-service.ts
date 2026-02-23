@@ -7,6 +7,10 @@
  * - Mistral (mistral-embed) - 1024 dimensions
  */
 
+import { logger, sanitizeForLog } from '../utils/logger';
+
+const COMPONENT = 'EmbeddingService';
+
 export type EmbeddingProvider = 'local' | 'openai' | 'mistral';
 
 export interface EmbeddingConfig {
@@ -64,15 +68,47 @@ export function getEmbeddingConfig(): EmbeddingConfig {
  */
 export async function generateEmbedding(text: string, config?: EmbeddingConfig): Promise<number[]> {
   const cfg = config || getEmbeddingConfig();
+  const startTime = Date.now();
   
-  switch (cfg.provider) {
-    case 'openai':
-      return generateOpenAIEmbedding(text, cfg);
-    case 'mistral':
-      return generateMistralEmbedding(text, cfg);
-    case 'local':
-    default:
-      return generateLocalEmbedding(text);
+  logger.debug(COMPONENT, 'Generating embedding', { 
+    provider: cfg.provider, 
+    textLength: text.length,
+    model: cfg.model 
+  });
+  
+  try {
+    let result: number[];
+    
+    switch (cfg.provider) {
+      case 'openai':
+        result = await generateOpenAIEmbedding(text, cfg);
+        break;
+      case 'mistral':
+        result = await generateMistralEmbedding(text, cfg);
+        break;
+      case 'local':
+      default:
+        result = await generateLocalEmbedding(text);
+        break;
+    }
+    
+    const duration = Date.now() - startTime;
+    logger.debug(COMPONENT, 'Embedding generated', { 
+      provider: cfg.provider, 
+      dimensions: result.length,
+      duration 
+    });
+    
+    return result;
+  } catch (error) {
+    const duration = Date.now() - startTime;
+    logger.error(COMPONENT, 'Failed to generate embedding', {
+      provider: cfg.provider,
+      duration,
+      error: error instanceof Error ? error.message : 'Unknown',
+      textPreview: text.slice(0, 100)
+    });
+    throw error;
   }
 }
 
@@ -81,6 +117,13 @@ export async function generateEmbedding(text: string, config?: EmbeddingConfig):
  */
 export async function generateEmbeddings(texts: string[], config?: EmbeddingConfig): Promise<number[][]> {
   const cfg = config || getEmbeddingConfig();
+  const startTime = Date.now();
+  
+  logger.info(COMPONENT, 'Starting batch embedding generation', {
+    provider: cfg.provider,
+    totalTexts: texts.length,
+    batchSize: cfg.provider === 'local' ? 32 : 16
+  });
   
   // Process in batches to avoid rate limits
   const batchSize = cfg.provider === 'local' ? 32 : 16;
@@ -88,11 +131,32 @@ export async function generateEmbeddings(texts: string[], config?: EmbeddingConf
   
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize);
-    const batchEmbeddings = await Promise.all(
-      batch.map(text => generateEmbedding(text, cfg))
-    );
-    results.push(...batchEmbeddings);
+    const batchStart = Date.now();
+    
+    try {
+      const batchEmbeddings = await Promise.all(
+        batch.map(text => generateEmbedding(text, cfg))
+      );
+      results.push(...batchEmbeddings);
+      
+      logger.debug(COMPONENT, `Batch ${Math.floor(i / batchSize) + 1} completed`, {
+        batchSize: batch.length,
+        duration: Date.now() - batchStart
+      });
+    } catch (error) {
+      logger.error(COMPONENT, `Batch ${Math.floor(i / batchSize) + 1} failed`, {
+        error: error instanceof Error ? error.message : 'Unknown'
+      });
+      throw error;
+    }
   }
+  
+  const totalDuration = Date.now() - startTime;
+  logger.info(COMPONENT, 'Batch embedding generation completed', {
+    totalTexts: texts.length,
+    totalDuration,
+    avgPerText: (totalDuration / texts.length).toFixed(2)
+  });
   
   return results;
 }
@@ -107,11 +171,17 @@ async function generateLocalEmbedding(text: string): Promise<number[]> {
     
     // Load model on first use
     if (!localModel) {
-      console.log('[Embeddings] Loading local model: all-MiniLM-L6-v2...');
+      logger.info(COMPONENT, 'Loading local embedding model', { model: 'Xenova/all-MiniLM-L6-v2' });
+      const loadStart = Date.now();
+      
       localModel = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
         quantized: true, // Use quantized model for faster inference
       });
-      console.log('[Embeddings] Local model loaded');
+      
+      logger.info(COMPONENT, 'Local embedding model loaded', { 
+        duration: Date.now() - loadStart,
+        model: 'Xenova/all-MiniLM-L6-v2'
+      });
     }
     
     // Truncate text if too long (model limit is 512 tokens)
@@ -221,6 +291,15 @@ export async function findSimilarChunks(
   topK: number = 5,
   minSimilarity: number = 0.3
 ): Promise<Array<{ chunk: EmbeddedChunk; similarity: number }>> {
+  const startTime = Date.now();
+  
+  logger.debug(COMPONENT, 'Finding similar chunks', {
+    query: query.slice(0, 100),
+    totalChunks: embeddedChunks.length,
+    topK,
+    minSimilarity
+  });
+  
   const queryEmbedding = await generateEmbedding(query);
   
   const similarities = embeddedChunks.map(chunk => ({
@@ -228,10 +307,21 @@ export async function findSimilarChunks(
     similarity: cosineSimilarity(queryEmbedding, chunk.embedding),
   }));
   
-  return similarities
+  const results = similarities
     .filter(s => s.similarity >= minSimilarity)
     .sort((a, b) => b.similarity - a.similarity)
     .slice(0, topK);
+  
+  const duration = Date.now() - startTime;
+  logger.info(COMPONENT, 'Similar chunks search completed', {
+    query: query.slice(0, 50),
+    candidates: similarities.filter(s => s.similarity >= minSimilarity).length,
+    results: results.length,
+    topSimilarity: results[0]?.similarity,
+    duration
+  });
+  
+  return results;
 }
 
 // Embedding cache to avoid regenerating for same texts

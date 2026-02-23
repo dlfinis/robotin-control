@@ -14,6 +14,9 @@ import {
   EmbeddingConfig,
   getEmbeddingConfig,
 } from './embedding-service';
+import { logger } from '../utils/logger';
+
+const COMPONENT = 'ChunkEmbedder';
 
 // In-memory store for embedded chunks per project
 const projectEmbeddings = new Map<string, EmbeddedChunk[]>();
@@ -26,7 +29,12 @@ export async function embedProjectChunks(
   chunks: Array<{ id: string; content: string; docId: string; docName: string; metadata?: any }>,
   config?: EmbeddingConfig
 ): Promise<EmbeddedChunk[]> {
-  console.log(`[ChunkEmbedder] Generating embeddings for ${chunks.length} chunks in project ${projectId}...`);
+  const startTime = Date.now();
+  
+  logger.info(COMPONENT, 'Starting embedding generation for project', {
+    projectId,
+    chunkCount: chunks.length
+  });
   
   const cfg = config || getEmbeddingConfig();
   const texts = chunks.map(c => c.content);
@@ -47,7 +55,14 @@ export async function embedProjectChunks(
   // Store in memory
   projectEmbeddings.set(projectId, embeddedChunks);
   
-  console.log(`[ChunkEmbedder] Generated ${embeddedChunks.length} embeddings (${cfg.provider}, ${cfg.dimensions}d)`);
+  const duration = Date.now() - startTime;
+  logger.info(COMPONENT, 'Embeddings generated and stored', {
+    projectId,
+    chunkCount: embeddedChunks.length,
+    provider: cfg.provider,
+    dimensions: cfg.dimensions,
+    duration
+  });
   
   return embeddedChunks;
 }
