@@ -1,39 +1,72 @@
 #!/bin/bash
 
-echo "🚀 Starting RoboRAG Development Environment"
+# Prevent multiple cleanups
+CLEANUP_DONE=0
+
+echo "Starting RoboRAG Development Environment"
 echo ""
 
 # Colors for output
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
+
+# Function to cleanup ports (run only once)
+cleanup_ports() {
+    if [ $CLEANUP_DONE -eq 1 ]; then
+        return
+    fi
+    CLEANUP_DONE=1
+    
+    echo ""
+    echo -e "${YELLOW}Cleaning up ports...${NC}"
+    
+    kill $BACKEND_PID 2>/dev/null
+    kill $FRONTEND_PID 2>/dev/null
+    
+    sleep 0.5
+    
+    lsof -ti:3456 | xargs kill -9 2>/dev/null
+    lsof -ti:5173 | xargs kill -9 2>/dev/null
+    lsof -ti:5174 | xargs kill -9 2>/dev/null
+    pkill -f "bun.*src/app/enhanced-app" 2>/dev/null
+    pkill -f "bun.*vite" 2>/dev/null
+    
+    echo -e "${GREEN}Ports cleaned${NC}"
+}
+
+trap cleanup_ports INT TERM
+
+cleanup_ports
 
 echo -e "${BLUE}Step 1: Starting Backend Server...${NC}"
-bun run src/app/enhanced-app.ts &
+bun run src/app/enhanced-app.ts > /tmp/roborag.log 2>&1 &
 BACKEND_PID=$!
-echo -e "${GREEN}✓ Backend started on http://localhost:3456${NC}"
+echo -e "${GREEN}Backend started on http://localhost:3456${NC}"
+echo "Logs: tail -f /tmp/roborag.log"
 echo ""
 
 echo -e "${BLUE}Step 2: Starting Frontend Dev Server...${NC}"
 cd web
-bun run dev &
+bun run dev > /tmp/vite.log 2>&1 &
 FRONTEND_PID=$!
-echo -e "${GREEN}✓ Frontend started on http://localhost:5173${NC}"
+echo -e "${GREEN}Frontend started on http://localhost:5173${NC}"
 echo ""
 
 echo -e "${YELLOW}Development servers running:${NC}"
-echo "  - Frontend (Vite HMR): http://localhost:5173"
-echo "  - Backend API:         http://localhost:3456"
+echo "Frontend: http://localhost:5173"
+echo "Backend:  http://localhost:3456"
 echo ""
-echo "Features:"
-echo "  ✓ Auto-reload on file changes"
-echo "  ✓ Hot Module Replacement (HMR)"
-echo "  ✓ Proxy API calls to backend"
+echo "Commands:"
+echo "./scripts/logs.sh - View backend logs"
+echo "tail -f /tmp/vite.log - View frontend logs"
 echo ""
 echo "Press Ctrl+C to stop both servers"
 echo ""
 
-# Wait for interrupt
-trap "kill $BACKEND_PID $FRONTEND_PID; exit" INT
 wait
+
+if [ $CLEANUP_DONE -eq 0 ]; then
+    cleanup_ports
+fi

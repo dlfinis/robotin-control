@@ -9,6 +9,16 @@ import { file, serve } from 'bun';
 import { join } from 'path';
 import { getConfig } from '@/config';
 import { DeepSeekProvider } from '@/core/llm/providers/deepseek.provider';
+import { 
+  embedProjectChunks, 
+  addChunkEmbedding, 
+  searchSimilarChunks,
+  hybridChunkSearch,
+  hasProjectEmbeddings,
+  getProjectEmbeddingStats,
+  clearProjectEmbeddings,
+} from '@/core/embeddings/chunk-embedder';
+import { getEmbeddingConfig } from '@/core/embeddings/embedding-service';
 
 const config = getConfig();
 const PORT = process.env.PORT || 3456;
@@ -187,6 +197,20 @@ async function loadExampleProject(): Promise<{project: any, documents: any[]}> {
     }
   }
   
+  // Generate embeddings for all chunks
+  try {
+    const projectChunks = Array.from(chunks.values()).filter((c: any) => {
+      const doc = documents.get(c.docId);
+      return doc && (doc as any).projectId === projectId;
+    }) as Array<{id: string, content: string, docId: string, docName: string}>;
+    
+    await embedProjectChunks(projectId, projectChunks);
+    const stats = getProjectEmbeddingStats(projectId);
+    log('INFO', 'Embeddings generated', stats);
+  } catch (err) {
+    log('ERROR', 'Failed to generate embeddings', { error: err });
+  }
+  
   log('INFO', 'Example project loaded', { 
     projectId, 
     name: project.name, 
@@ -297,9 +321,46 @@ function chunkContent(content: string, docId: string, docName: string): Array<{i
 }
 
 // Find relevant chunks based on query
-function findRelevantChunks(query: string, projectId: string, limit = 5): Array<{id: string, content: string, docId: string, docName: string, relevance: number}> {
+async function findRelevantChunks(
+  query: string, 
+  projectId: string, 
+  limit = 5
+): Promise<Array<{id: string, content: string, docId: string, docName: string, relevance: number}>> {
+  
+  // Try embedding-based search first
+  if (hasProjectEmbeddings(projectId)) {
+    try {
+      const embeddingResults = await hybridChunkSearch(query, projectId, {
+        topK: limit,
+        minEmbeddingSimilarity: 0.25,
+        keywordWeight: 0.2,
+        embeddingWeight: 0.8,
+      });
+      
+      if (embeddingResults.length > 0) {
+        log('DEBUG', 'Using embedding search', { 
+          chunks: embeddingResults.length,
+          topRelevance: embeddingResults[0]?.relevance 
+        });
+        return embeddingResults;
+      }
+    } catch (error) {
+      log('WARN', 'Embedding search failed, falling back to keyword search', { error });
+    }
+  }
+  
+  // Fallback: keyword-based search
+  return findRelevantChunksKeyword(query, projectId, limit);
+}
+
+function findRelevantChunksKeyword(
+  query: string, 
+  projectId: string, 
+  limit = 5
+): Array<{id: string, content: string, docId: string, docName: string, relevance: number}> {
   const queryLower = query.toLowerCase();
-  const queryWords = queryLower.split(/\s+/).filter(w => w.length > 3);
+  const queryWords = queryLower.split(/\s+/).filter(w => w.length > 2);
+  const keyConcepts = queryLower.split(/\s+/).filter(w => w.length > 4);
   
   const projectChunks = Array.from(chunks.values()).filter((c: any) => {
     const doc = documents.get(c.docId);
@@ -311,28 +372,37 @@ function findRelevantChunks(query: string, projectId: string, limit = 5): Array<
     let score = 0;
     
     if (contentLower.includes(queryLower)) {
-      score += 10;
+      score += 20;
     }
     
-    for (const word of queryWords) {
-      if (contentLower.includes(word)) {
-        score += 1;
-        if (chunk.content.startsWith('#') && chunk.content.toLowerCase().includes(word)) {
+    for (const concept of keyConcepts) {
+      if (contentLower.includes(concept)) {
+        score += 3;
+        if (chunk.content.startsWith('#') && chunk.content.toLowerCase().includes(concept)) {
+          score += 5;
+        }
+        if (contentLower.substring(0, 100).includes(concept)) {
           score += 2;
         }
       }
     }
     
-    const normalizedScore = score / (1 + chunk.content.length / 500);
+    for (const word of queryWords) {
+      if (contentLower.includes(word)) {
+        score += 1;
+      }
+    }
+    
+    const normalizedScore = score / (1 + chunk.content.length / 300);
     
     return {
       ...chunk,
-      relevance: Math.min(normalizedScore / 3, 1)
+      relevance: Math.min(normalizedScore / 5, 1)
     };
   });
   
   return scored
-    .filter(c => c.relevance > 0.1)
+    .filter(c => c.relevance > 0.05)
     .sort((a, b) => b.relevance - a.relevance)
     .slice(0, limit);
 }
@@ -414,10 +484,10 @@ function assessRelevance(
   let confidence: 'high' | 'medium' | 'low';
   let suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
   
-  if (similarity >= 0.85 || maxChunkRelevance > 0.7) {
+  if (similarity >= 0.85 || maxChunkRelevance > 0.5) {
     confidence = 'high';
     suggestedAction = 'enrich_kg';
-  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic || maxChunkRelevance > 0.4) {
+  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic || maxChunkRelevance > 0.15) {
     confidence = 'medium';
     suggestedAction = 'enrich_kg';
   } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.generalMode) {
@@ -684,10 +754,10 @@ function estimateCoverage(
   
   const coverageRatio = queryKeywords.size > 0 ? coveredKeywords / queryKeywords.size : 0;
   
-  if (avgRelevance > 0.8 && coverageRatio > 0.8) return 'full';
-  if (avgRelevance > 0.6 && coverageRatio > 0.6) return 'high';
-  if (avgRelevance > 0.4 && coverageRatio > 0.4) return 'medium';
-  if (avgRelevance > 0.2 || coverageRatio > 0.2) return 'low';
+  if (avgRelevance > 0.6 && coverageRatio > 0.6) return 'full';
+  if (avgRelevance > 0.4 && coverageRatio > 0.4) return 'high';
+  if (avgRelevance > 0.15 || coverageRatio > 0.3) return 'medium';
+  if (avgRelevance > 0.08 || coverageRatio > 0.15) return 'low';
   return 'minimal';
 }
 
@@ -874,6 +944,19 @@ async function handleApi(req: Request): Promise<Response | null> {
         lastAccessed: new Date()
       });
       
+      // Generate embeddings for new chunks
+      try {
+        const projectId = projectDocsMatch[1];
+        const projectChunks = Array.from(chunks.values()).filter((c: any) => {
+          const d = documents.get(c.docId);
+          return d && (d as any).projectId === projectId;
+        }) as Array<{id: string, content: string, docId: string, docName: string}>;
+        
+        await embedProjectChunks(projectId, projectChunks);
+      } catch (err) {
+        log('ERROR', 'Failed to generate embeddings for new document', { error: err });
+      }
+      
       log('INFO', 'Document indexed', { id: doc.id, chunks: docChunks.length });
       
       return json(doc, 201);
@@ -930,7 +1013,7 @@ async function handleApi(req: Request): Promise<Response | null> {
       const expandedQuery = expandQueryWithContext(query, session.messages);
       
       // Find relevant chunks
-      const relevantChunks = findRelevantChunks(expandedQuery, projectId, 5);
+      const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
       const context = relevantChunks.map(c => 
         `[Documento: ${c.docName}]\n${c.content}`
       ).join('\n\n---\n\n');
@@ -1021,6 +1104,21 @@ async function handleApi(req: Request): Promise<Response | null> {
       const stream = new ReadableStream({
         async start(controller) {
           const encoder = new TextEncoder();
+          let isClosed = false;
+          
+          const safeEnqueue = (data: string) => {
+            if (!isClosed) {
+              try { controller.enqueue(encoder.encode(data)); } 
+              catch (e) { isClosed = true; }
+            }
+          };
+          
+          const safeClose = () => {
+            if (!isClosed) {
+              try { isClosed = true; controller.close(); } 
+              catch (e) { /* already closed */ }
+            }
+          };
           
           try {
             let session = sessions.get(sessionId);
@@ -1030,7 +1128,7 @@ async function handleApi(req: Request): Promise<Response | null> {
             }
             
             const expandedQuery = expandQueryWithContext(query, session.messages);
-            const relevantChunks = findRelevantChunks(expandedQuery, projectId, 5);
+            const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
             const context = relevantChunks.map(c => `[${c.docName}]\n${c.content}`).join('\n\n');
             const docNames = [...new Set(relevantChunks.map(c => c.docName))];
             
@@ -1038,7 +1136,7 @@ async function handleApi(req: Request): Promise<Response | null> {
             const relevance = assessRelevance(query, '', projectId, relevantChunks);
             const mode = relevance.isOnTopic ? 'project_knowledge' : 'general_conversation';
             
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}%` })}\n\n`));
+            safeEnqueue(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}%` })}\n\n`);
             
             const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage);
             
@@ -1049,7 +1147,7 @@ async function handleApi(req: Request): Promise<Response | null> {
             for (let i = 0; i < words.length; i++) {
               currentContent += (i > 0 ? ' ' : '') + words[i];
               if ((i + 1) % 3 === 0 || i === words.length - 1) {
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'content', content: currentContent })}\n\n`));
+                safeEnqueue(`data: ${JSON.stringify({ type: 'content', content: currentContent })}\n\n`);
                 await new Promise(r => setTimeout(r, 30));
               }
             }
@@ -1067,21 +1165,22 @@ async function handleApi(req: Request): Promise<Response | null> {
             
             const suggestion = checkForNewProjectSuggestion(projectId);
             
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ 
+            safeEnqueue(`data: ${JSON.stringify({ 
               type: 'sources', 
               sources: relevantChunks.map(c => ({ documentName: c.docName, relevance: c.relevance })),
               mode,
+              coverage,
               relevance: relevance.similarity,
               newProjectSuggestion: suggestion.suggest ? suggestion.theme : null
-            })}\n\n`));
+            })}\n\n`);
             
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'complete', confidence: 'high', sessionId: session.id })}\n\n`));
-            controller.close();
+            safeEnqueue(`data: ${JSON.stringify({ type: 'complete', confidence: 'high', sessionId: session.id })}\n\n`);
+            safeClose();
             
           } catch (error) {
             log('ERROR', 'Stream error', { error: error instanceof Error ? error.message : 'Unknown' });
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'error', message: 'Error en streaming' })}\n\n`));
-            controller.close();
+            safeEnqueue(`data: ${JSON.stringify({ type: 'error', message: 'Error en streaming' })}\n\n`);
+            safeClose();
           }
         }
       });
@@ -1219,6 +1318,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 // Start server
 serve({
   port: PORT,
+  idleTimeout: 120,
   async fetch(req) {
     const url = new URL(req.url);
     

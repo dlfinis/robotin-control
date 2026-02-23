@@ -2,17 +2,32 @@
 
 Sistema cognitivo contextualizado para gestión de proyectos técnicos. Un monolito SPA que combina un frontend Vue 3 con un backend Bun en un solo proceso.
 
-> **Nota**: Este proyecto está en desarrollo activo. La versión actual usa implementaciones en memoria para demostración mientras se completan las integraciones con LanceDB/SQLite.
+> **Nota**: Este proyecto está en desarrollo activo. Incluye búsqueda semántica con embeddings locales (all-MiniLM-L6-v2) por defecto.
 
 ## 🎯 Propósito del Sistema
 
 Robotin-Control es un sistema RAG (Retrieval-Augmented Generation) diseñado para:
 
 1. **Ingestar documentación técnica** (código, APIs, arquitectura, etc.)
-2. **Indexar contenido** usando embeddings vectoriales
+2. **Indexar contenido** usando **embeddings vectoriales** (búsqueda semántica)
 3. **Responder consultas** basándose en el contexto del proyecto
 4. **Mantener estado de proyecto** (fases, decisiones, bloqueadores)
 5. **Visualizar relaciones** entre documentos mediante grafos de conocimiento
+
+### 🧠 Búsqueda Semántica con Embeddings
+
+El sistema usa **embeddings** para entender el significado de las consultas, no solo palabras clave:
+
+| Característica | Keywords | Embeddings (Nuevo) |
+|----------------|----------|-------------------|
+| "¿Qué es vender?" | ❌ "fuera del alcance" | ✅ "ayudar a comprar" |
+| Sinónimos | ❌ No detecta | ✅ Detecta automáticamente |
+| Contexto | ❌ Palabras exactas | ✅ Significado conceptual |
+
+**Proveedores soportados:**
+- 🏠 **Local (all-MiniLM-L6-v2)** - Gratis, 384 dimensiones (default)
+- 🌐 **OpenAI** - text-embedding-3-small, 1536 dimensiones
+- ⚡ **Mistral** - mistral-embed, 1024 dimensiones
 
 ## 🚀 Inicio Rápido
 
@@ -86,27 +101,34 @@ Acceder a: **http://localhost:3456**
 robotin-control/
 ├── src/
 │   ├── app/                    # Entry point del monolito
-│   │   ├── simple-app.ts       # App funcional (versión actual)
-│   │   └── index.ts            # App con core completo (WIP)
+│   │   ├── enhanced-app.ts     # App principal con embeddings
+│   │   └── index.ts            # App con core completo
 │   ├── core/                   # Backend services
-│   │   ├── ingestion.service.ts
-│   │   ├── query/              # Query engine
-│   │   ├── embedder/           # Embeddings
-│   │   ├── storage/            # LanceDB + SQLite
+│   │   ├── chunking/           # LlamaIndex chunking
+│   │   │   ├── llamaindex-chunker.ts
+│   │   │   ├── unstructured-parser.ts
+│   │   │   └── document-processor.ts
+│   │   ├── embeddings/         # Embeddings service ⭐
+│   │   │   ├── embedding-service.ts    # OpenAI/Mistral/Local
+│   │   │   └── chunk-embedder.ts       # Vector search
 │   │   ├── llm/                # LLM providers
-│   │   └── context/            # Gestión de estado
-│   ├── cli/                    # CLI interface
+│   │   │   └── providers/
+│   │   │       └── deepseek.provider.ts
+│   │   └── storage/            # Storage layer
+│   ├── api/                    # API routes
 │   └── utils/                  # Utilidades
 ├── web/                        # Frontend Vue 3
 │   ├── src/
 │   │   ├── views/              # Páginas
-│   │   ├── stores/             # Pinia
-│   │   └── services/           # API bridge
+│   │   │   ├── Query.vue       # Chat interface
+│   │   │   └── EvalView.vue    # Model evaluation ⭐
+│   │   ├── stores/             # Pinia stores
+│   │   └── services/           # API clients
 │   └── dist/                   # Build output
+├── examples/                   # Documentos de ejemplo
+│   └── el-arte-de-vender/      # Proyecto demo
 ├── docs/                       # Documentación
-│   ├── ARCHITECTURE.md         # Arquitectura detallada
-│   └── TESTING.md              # Guía de testing
-├── data/                       # Base de datos local
+├── memory-bank/                # Memoria del proyecto
 └── tests/                      # Tests
 ```
 
@@ -131,6 +153,36 @@ const response = await window.roboregApi.query(projectId, "¿Qué es la arquitec
 | `query(projectId, query, opts?)` | Consulta al sistema | `QueryResponse` |
 | `getStats()` | Estadísticas del sistema | `Stats` |
 | `subscribeToLogs(cb)` | Suscripción a logs | `() => void` |
+
+## ⚙️ Configuración
+
+### Variables de Entorno
+
+```bash
+# Puerto del servidor
+PORT=3456
+
+# Proveedor de Embeddings (local | openai | mistral)
+EMBEDDING_PROVIDER=local
+
+# Para usar OpenAI (opcional)
+OPENAI_API_KEY=sk-...
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+
+# Para usar Mistral (opcional)
+MISTRAL_API_KEY=...
+
+# DeepSeek API Key
+DEEPSEEK_API_KEY=sk-...
+```
+
+### Configuración de Embeddings
+
+Desde la UI (Settings → Embeddings Configuration):
+
+1. **Local (all-MiniLM-L6-v2)** - Gratis, corre localmente, 384 dimensiones
+2. **OpenAI** - Requiere API key, mejor calidad, 1536 dimensiones  
+3. **Mistral** - Requiere API key, buen balance, 1024 dimensiones
 
 ## 🧪 Testing
 

@@ -25,7 +25,7 @@
         />
       </span>
       
-      <Dropdown 
+      <Select 
         v-model="typeFilter"
         :options="documentTypes"
         optionLabel="label"
@@ -179,7 +179,7 @@ import Card from 'primevue/card';
 import Button from 'primevue/button';
 import Tag from 'primevue/tag';
 import InputText from 'primevue/inputtext';
-import Dropdown from 'primevue/dropdown';
+import Select from 'primevue/select';
 import FileUpload from 'primevue/fileupload';
 import Dialog from 'primevue/dialog';
 import ConfirmDialog from 'primevue/confirmdialog';

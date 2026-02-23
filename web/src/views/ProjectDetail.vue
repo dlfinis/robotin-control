@@ -31,8 +31,16 @@
     </div>
     
     <!-- Tabs -->
-    <TabView v-model:activeIndex="activeTab" class="project-tabs">
-      <TabPanel header="Overview">
+    <Tabs v-model:value="activeTab" class="project-tabs">
+      <TabList>
+        <Tab value="0">Overview</Tab>
+        <Tab value="1">Documents</Tab>
+        <Tab value="2">Knowledge Graph</Tab>
+        <Tab value="3">Decisions</Tab>
+        <Tab value="4">Settings</Tab>
+      </TabList>
+      <TabPanels>
+        <TabPanel value="0">
         <div class="overview-grid">
           <!-- Description -->
           <Card class="description-card">
@@ -178,9 +186,9 @@
             </template>
           </Card>
         </div>
-      </TabPanel>
-      
-      <TabPanel header="Documents">
+        </TabPanel>
+        
+        <TabPanel value="1">
         <div class="documents-section">
           <DataTable 
             :value="documents" 
@@ -225,9 +233,9 @@
             </Column>
           </DataTable>
         </div>
-      </TabPanel>
-      
-      <TabPanel header="Settings">
+        </TabPanel>
+        
+        <TabPanel value="4">
         <Card class="settings-card">
           <template #title>Project Settings</template>
           <template #content>
@@ -242,7 +250,7 @@
               </div>
               <div class="field">
                 <label>Status</label>
-                <Dropdown 
+                <Select 
                   v-model="editForm.status"
                   :options="statusOptions"
                   optionLabel="label"
@@ -252,7 +260,7 @@
               </div>
               <div class="field">
                 <label>Phase</label>
-                <Dropdown 
+                <Select 
                   v-model="editForm.phase"
                   :options="phaseOptions"
                   optionLabel="label"
@@ -296,8 +304,9 @@
             </div>
           </template>
         </Card>
-      </TabPanel>
-    </TabView>
+        </TabPanel>
+      </TabPanels>
+    </Tabs>
     
     <!-- Edit Dialog -->
     <Dialog v-model:visible="showEditDialog" header="Edit Project" modal>
@@ -346,7 +355,10 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
-import TabView from 'primevue/tabview';
+import Tabs from 'primevue/tabs';
+import TabList from 'primevue/tablist';
+import Tab from 'primevue/tab';
+import TabPanels from 'primevue/tabpanels';
 import TabPanel from 'primevue/tabpanel';
 import Card from 'primevue/card';
 import Tag from 'primevue/tag';
@@ -357,7 +369,7 @@ import Column from 'primevue/column';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Textarea from 'primevue/textarea';
-import Dropdown from 'primevue/dropdown';
+import Select from 'primevue/select';
 import FileUpload from 'primevue/fileupload';
 import Menu from 'primevue/menu';
 import ProgressSpinner from 'primevue/progressspinner';
@@ -373,7 +385,7 @@ const toast = useToast();
 const queryClient = useQueryClient();
 
 const projectId = computed(() => route.params.id as string);
-const activeTab = ref(0);
+const activeTab = ref('0');
 const showEditDialog = ref(false);
 const showUploadDialog = ref(false);
 const showPhaseDialog = ref(false);

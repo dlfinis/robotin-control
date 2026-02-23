@@ -40,7 +40,7 @@ export const routes = [
         path: 'logs',
         name: 'logs',
         component: () => import('@/views/Logs.vue'),
-        meta: { title: 'Processing Logs', icon: 'pi pi-terminal' },
+        meta: { title: 'Processing Logs', icon: 'pi pi-list' },
       },
       {
         path: 'memory',
@@ -53,6 +53,12 @@ export const routes = [
         name: 'graph',
         component: () => import('@/views/KnowledgeGraph.vue'),
         meta: { title: 'Knowledge Graph', icon: 'pi pi-share-alt' },
+      },
+      {
+        path: 'eval',
+        name: 'eval',
+        component: () => import('@/views/EvalView.vue'),
+        meta: { title: 'Model Eval', icon: 'pi pi-chart-bar', hideInNav: true },
       },
     ],
   },
@@ -72,14 +78,15 @@ const router = createRouter({
 router.beforeEach((to, _from, next) => {
   const projectStore = useProjectStore();
   
-  // Allow navigation to dashboard and projects without selected project
-  if (to.name === 'dashboard' || to.name === 'projects' || to.name === 'not-found') {
+  // Allow navigation to these routes without selected project
+  const publicRoutes = ['dashboard', 'projects', 'eval', 'not-found'];
+  if (publicRoutes.includes(to.name as string)) {
     next();
     return;
   }
   
   // For other routes, check if project is selected
-  if (!projectStore.currentProject && to.name !== 'projects') {
+  if (!projectStore.currentProject) {
     next({ name: 'projects' });
     return;
   }

@@ -37,6 +37,21 @@ export interface Session {
   messages: Message[];
   createdAt: Date;
   updatedAt: Date;
+  isDefaultName?: boolean; // Track if name was auto-generated
+}
+
+// Generate a short title from the first user message
+function generateSessionName(content: string): string {
+  // Remove extra whitespace and truncate
+  const clean = content.trim().replace(/\s+/g, ' ');
+  
+  // Extract first sentence or first 40 chars
+  const firstSentence = clean.split(/[.!?]/)[0];
+  const truncated = firstSentence.length > 40 
+    ? firstSentence.slice(0, 40) + '...'
+    : firstSentence;
+    
+  return truncated || 'New Conversation';
 }
 
 export const useChatStore = defineStore('chat', () => {
@@ -62,13 +77,14 @@ export const useChatStore = defineStore('chat', () => {
   );
   
   // Actions
-  function createSession(name = 'New Conversation'): Session {
+  function createSession(name?: string): Session {
     const session: Session = {
       id: crypto.randomUUID(),
-      name,
+      name: name || 'New Conversation',
       messages: [],
       createdAt: new Date(),
       updatedAt: new Date(),
+      isDefaultName: !name,
     };
     sessions.value.unshift(session);
     currentSessionId.value = session.id;
@@ -89,6 +105,14 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
   
+  // Update session name based on first user message
+  function updateSessionName(session: Session, firstMessage: string) {
+    if (session.isDefaultName && firstMessage) {
+      session.name = generateSessionName(firstMessage);
+      session.isDefaultName = false;
+    }
+  }
+  
   async function sendMessage(content: string, options?: {
     useThinking?: boolean;
     stream?: boolean;
@@ -104,6 +128,11 @@ export const useChatStore = defineStore('chat', () => {
     }
     
     const session = currentSession.value!;
+    
+    // Update session name if this is the first message
+    if (session.messages.length === 0) {
+      updateSessionName(session, content);
+    }
     
     // Add user message
     const userMessage: Message = {
@@ -142,6 +171,8 @@ export const useChatStore = defineStore('chat', () => {
       assistantMessage.isStreaming = false;
     } finally {
       isLoading.value = false;
+      // Ensure message is marked as not streaming
+      assistantMessage.isStreaming = false;
     }
   }
   
@@ -183,8 +214,18 @@ export const useChatStore = defineStore('chat', () => {
     const projectId = projectStore.currentProject!.id;
     const session = currentSession.value!;
     
+    console.log('[Chat] Starting streamChatResponse');
+    
     return new Promise((resolve, reject) => {
       let fullContent = '';
+      let isResolved = false;
+      
+      const finalize = () => {
+        if (!isResolved) {
+          isResolved = true;
+          message.isStreaming = false;
+        }
+      };
       
       const cancel = chatApi.streamQuery(
         {
@@ -195,6 +236,7 @@ export const useChatStore = defineStore('chat', () => {
         },
         {
           onThinking: (thinking: string) => {
+            console.log('[Chat] onThinking received');
             message.thinking = thinking;
           },
           onContent: (chunk: string) => {
@@ -202,16 +244,19 @@ export const useChatStore = defineStore('chat', () => {
             message.content = fullContent;
           },
           onSources: (sources: Source[]) => {
+            console.log('[Chat] onSources received:', sources.length);
             message.sources = sources;
           },
           onComplete: (confidence: string, _sessionId?: string) => {
+            console.log('[Chat] onComplete received:', confidence);
+            finalize();
             message.confidence = confidence as Message['confidence'];
             message.usedThinking = options?.useThinking ?? false;
-            message.isStreaming = false;
             resolve();
           },
           onError: (err: string) => {
-            message.isStreaming = false;
+            console.error('[Chat] onError received:', err);
+            finalize();
             reject(new Error(err));
           },
         }
@@ -219,6 +264,16 @@ export const useChatStore = defineStore('chat', () => {
       
       // Store cancel function for potential cancellation
       message.cancel = cancel;
+      
+      // Safety timeout - force resolve after 30 seconds (reduced from 2 minutes)
+      setTimeout(() => {
+        if (!isResolved) {
+          console.warn('[Chat] Stream timeout - forcing completion');
+          finalize();
+          message.content = fullContent || message.content || 'Response timed out';
+          resolve();
+        }
+      }, 30000);
     });
   }
   

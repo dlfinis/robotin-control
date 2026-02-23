@@ -26,7 +26,7 @@
     
     <!-- Filters -->
     <div class="filters-bar">
-      <Dropdown 
+      <Select 
         v-model="levelFilter"
         :options="levelOptions"
         optionLabel="label"
@@ -36,7 +36,7 @@
         class="filter-dropdown"
       />
       
-      <Dropdown 
+      <Select 
         v-model="moduleFilter"
         :options="moduleOptions"
         optionLabel="label"
@@ -110,7 +110,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import Button from 'primevue/button';
-import Dropdown from 'primevue/dropdown';
+import Select from 'primevue/select';
 import InputText from 'primevue/inputtext';
 import Checkbox from 'primevue/checkbox';
 import { logsApi } from '@/services/api';

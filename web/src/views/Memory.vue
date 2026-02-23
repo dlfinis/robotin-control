@@ -63,8 +63,14 @@
       
       <!-- Right Panel: Session Details -->
       <div class="details-panel">
-        <TabView v-if="selectedSession">
-          <TabPanel header="Messages">
+        <Tabs v-if="selectedSession" value="0">
+          <TabList>
+            <Tab value="0">Messages</Tab>
+            <Tab value="1">Context Window</Tab>
+            <Tab value="2">Document Heatmap</Tab>
+          </TabList>
+          <TabPanels>
+            <TabPanel value="0">
             <div class="messages-list">
               <div 
                 v-for="msg in sessionMessages" 
@@ -91,9 +97,9 @@
                 <p>No messages in this session</p>
               </div>
             </div>
-          </TabPanel>
-          
-          <TabPanel header="Context Window">
+            </TabPanel>
+            
+            <TabPanel value="1">
             <div class="context-info">
               <div class="context-stats">
                 <div class="context-stat">
@@ -129,9 +135,9 @@
                 <p>No context history yet</p>
               </div>
             </div>
-          </TabPanel>
-          
-          <TabPanel header="Document Heatmap">
+            </TabPanel>
+            
+            <TabPanel value="2">
             <div class="heatmap-container">
               <h4>Most Referenced Documents</h4>
               <div v-if="documentHeatmap.length > 0" class="heatmap-list">
@@ -159,8 +165,9 @@
                 <p class="hint">Start a conversation to see document usage</p>
               </div>
             </div>
-          </TabPanel>
-        </TabView>
+            </TabPanel>
+          </TabPanels>
+        </Tabs>
         
         <div v-else class="empty-state">
           <i class="pi pi-comments empty-icon"></i>
@@ -179,7 +186,10 @@ import DataTable from 'primevue/datatable';
 import Column from 'primevue/column';
 import Button from 'primevue/button';
 import Badge from 'primevue/badge';
-import TabView from 'primevue/tabview';
+import Tabs from 'primevue/tabs';
+import TabList from 'primevue/tablist';
+import Tab from 'primevue/tab';
+import TabPanels from 'primevue/tabpanels';
 import TabPanel from 'primevue/tabpanel';
 import ProgressBar from 'primevue/progressbar';
 import { useChatStore } from '@/stores/chat';

@@ -28,16 +28,26 @@
     <!-- Filters -->
     <div class="filters-bar">
       <div class="filter-group">
-        <label>Node Types</label>
+        <label>Show</label>
         <div class="toggle-filters">
           <ToggleButton 
-            v-for="type in nodeTypes" 
-            :key="type.value"
-            v-model="activeNodeTypes[type.value]"
-            :onLabel="type.label"
-            :offLabel="type.label"
-            class="type-toggle"
-            :class="`type-${type.value}`"
+            v-model="showDocuments"
+            onLabel="Documents"
+            offLabel="Documents"
+            class="type-toggle type-document"
+          />
+          <ToggleButton 
+            v-model="showTopics"
+            onLabel="All Topics"
+            offLabel="Main Topics"
+            class="type-toggle type-topic"
+            v-tooltip="showTopics ? 'Showing all topics' : 'Only topics in 2+ docs'"
+          />
+          <ToggleButton 
+            v-model="showConnections"
+            onLabel="Connections"
+            offLabel="Connections"
+            class="type-toggle type-connection"
           />
         </div>
       </div>
@@ -45,25 +55,29 @@
       <div class="filter-group search-group">
         <span class="p-input-icon-left">
           <i class="pi pi-search"></i>
-          <InputText v-model="searchQuery" placeholder="Find node..." />
+          <InputText v-model="searchQuery" placeholder="Find document or topic..." />
         </span>
       </div>
     </div>
     
     <!-- Legend -->
     <div class="legend-bar">
-      <div v-for="type in nodeTypes" :key="type.value" class="legend-item">
-        <span class="legend-dot" :style="{ backgroundColor: type.color }"></span>
-        <span class="legend-label">{{ type.label }}</span>
+      <div class="legend-item">
+        <span class="legend-dot document"></span>
+        <span class="legend-label">Document</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot topic"></span>
+        <span class="legend-label">Topic/Theme</span>
       </div>
       <div class="legend-divider"></div>
       <div class="legend-item">
-        <span class="legend-line solid"></span>
-        <span class="legend-label">Contains</span>
+        <span class="legend-line contains"></span>
+        <span class="legend-label">Contains topic</span>
       </div>
       <div class="legend-item">
-        <span class="legend-line dashed"></span>
-        <span class="legend-label">Related</span>
+        <span class="legend-line related"></span>
+        <span class="legend-label">Related docs</span>
       </div>
     </div>
     
@@ -74,39 +88,66 @@
       <!-- Node Details Panel -->
       <div v-if="selectedNode" class="node-panel">
         <div class="panel-header">
-          <h3>Node Details</h3>
+          <h3>{{ selectedNode.data.type === 'document' ? '📄 Document' : '🏷️ Topic' }}</h3>
           <Button icon="pi pi-times" text rounded @click="selectedNode = null" />
         </div>
         
         <div class="node-info">
-          <div class="info-row">
-            <span class="info-label">Type</span>
-            <Tag :value="selectedNode.data.type" :severity="getNodeSeverity(selectedNode.data.type)" />
+          <div class="info-row title-row">
+            <span class="info-value title">{{ selectedNode.data.label }}</span>
           </div>
-          <div class="info-row">
-            <span class="info-label">Label</span>
-            <span class="info-value">{{ selectedNode.data.label }}</span>
+          
+          <div v-if="selectedNode.data.type === 'document'" class="info-row">
+            <span class="info-label">Topics ({{ selectedNode.data.allTopics?.length || 0 }})</span>
+            <div class="topics-list">
+              <Tag 
+                v-for="topic in (selectedNode.data.allTopics || selectedNode.data.topTopics || [])" 
+                :key="topic"
+                :value="topic"
+                :severity="topic === selectedNode.data.allTopics?.[0] ? 'success' : 'info'"
+                class="topic-tag"
+              />
+            </div>
           </div>
-          <div v-if="selectedNode.data.documentName" class="info-row">
-            <span class="info-label">Document</span>
-            <span class="info-value">{{ selectedNode.data.documentName }}</span>
+          
+          <div v-if="selectedNode.data.type === 'topic'" class="info-row">
+            <span class="info-label">Appears in</span>
+            <span class="info-value">{{ selectedNode.data.documentCount }} document(s)</span>
           </div>
-          <div v-if="selectedNode.data.content" class="info-row content-row">
+          
+          <div v-if="selectedNode.data.preview" class="info-row content-row">
             <span class="info-label">Content Preview</span>
-            <p class="node-content">{{ selectedNode.data.content }}</p>
+            <div class="content-preview">
+              <p>{{ selectedNode.data.preview }}</p>
+              <div v-if="selectedNode.data.hasMoreContent" class="content-hint">
+                <i class="pi pi-info-circle"></i>
+                <span>Click "View Full Content" to see more</span>
+              </div>
+            </div>
+          </div>
+          
+          <div v-if="selectedNode.data.chunkCount" class="info-row">
+            <span class="info-label">Chunks</span>
+            <span class="info-value">{{ selectedNode.data.chunkCount }} segments indexed</span>
           </div>
         </div>
         
         <div class="panel-actions">
           <Button 
-            v-if="selectedNode.data.documentId"
-            label="View Document" 
+            v-if="selectedNode.data.type === 'document' && selectedNode.data.documentId"
+            label="View Full Content" 
             icon="pi pi-file"
-            text
             @click="openDocument(selectedNode.data.documentId)"
           />
           <Button 
-            label="Highlight Neighbors" 
+            v-if="selectedNode.data.type === 'topic'"
+            label="Find Related Docs" 
+            icon="pi pi-search"
+            text
+            @click="highlightTopicDocs(selectedNode.id)"
+          />
+          <Button 
+            label="Highlight Connections" 
             icon="pi pi-sitemap"
             text
             @click="highlightNeighbors(selectedNode.id)"
@@ -133,19 +174,19 @@
     <!-- Graph Stats -->
     <div class="graph-stats">
       <div class="stat-item">
-        <span class="stat-value">{{ filteredElements.nodes.length }}</span>
-        <span class="stat-label">Nodes</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-value">{{ filteredElements.edges.length }}</span>
-        <span class="stat-label">Edges</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-value">{{ projectDocuments.length }}</span>
+        <span class="stat-value">{{ stats.documents }}</span>
         <span class="stat-label">Documents</span>
       </div>
       <div class="stat-item">
-        <span class="stat-value">{{ totalChunks }}</span>
+        <span class="stat-value">{{ stats.topics }}</span>
+        <span class="stat-label">Topics</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">{{ stats.connections }}</span>
+        <span class="stat-label">Connections</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">{{ stats.chunks }}</span>
         <span class="stat-label">Chunks</span>
       </div>
     </div>
@@ -173,28 +214,98 @@ const isLoading = ref(false);
 const selectedNode = ref<any>(null);
 const searchQuery = ref('');
 
-// Real data from project
+// Filters
+const showDocuments = ref(true);
+const showTopics = ref(true);
+const showConnections = ref(true);
+
+// Data
 const projectDocuments = ref<any[]>([]);
 const documentChunks = ref<Map<string, any[]>>(new Map());
-const totalChunks = computed(() => 
-  Array.from(documentChunks.value.values()).reduce((sum, chunks) => sum + chunks.length, 0)
-);
 
-// Node type filters
-const nodeTypes = [
-  { value: 'document', label: 'Documents', color: '#3B82F6' },
-  { value: 'chunk', label: 'Chunks', color: '#10B981' },
-];
-
-const activeNodeTypes = ref<Record<string, boolean>>({
-  document: true,
-  chunk: true,
+// Stats
+const stats = computed(() => {
+  const docNodes = elements.value.nodes.filter(n => n.data.type === 'document');
+  const topicNodes = elements.value.nodes.filter(n => n.data.type === 'topic');
+  const totalChunks = Array.from(documentChunks.value.values()).reduce((sum, chunks) => sum + chunks.length, 0);
+  
+  return {
+    documents: docNodes.length,
+    topics: topicNodes.length,
+    connections: elements.value.edges.length,
+    chunks: totalChunks,
+  };
 });
 
 // Graph data
 const elements = ref<{ nodes: any[]; edges: any[] }>({ nodes: [], edges: [] });
 
-// Generate graph data from real project documents
+// Extract main topics from document content (limited to most important)
+function extractMainTopics(content: string, maxTopics: number = 5): string[] {
+  if (!content) return [];
+  
+  const stopWords = new Set([
+    'este', 'esta', 'esto', 'para', 'porque', 'como', 'cuando', 'donde', 'sobre', 
+    'entre', 'desde', 'hasta', 'segun', 'mediante', 'durante', 'contra', 'hacia', 
+    'traves', 'tambien', 'entonces', 'porque', 'porqué', 'qué', 'cual', 'cuales',
+    'this', 'that', 'with', 'from', 'they', 'have', 'been', 'were', 'said', 'each', 
+    'which', 'their', 'time', 'will', 'about', 'than', 'them', 'than', 'only', 'other',
+    'after', 'first', 'well', 'also', 'any', 'may', 'say', 'what', 'all', 'use',
+    'make', 'when', 'can', 'like', 'time', 'just', 'him', 'know', 'take', 'people',
+    'year', 'good', 'some', 'could', 'them', 'see', 'other', 'than', 'then', 'now',
+    'look', 'only', 'come', 'its', 'over', 'think', 'also', 'back', 'after', 'use',
+    'two', 'how', 'our', 'work', 'first', 'well', 'way', 'even', 'new', 'want',
+    'because', 'any', 'these', 'give', 'day', 'most', 'us', 'is', 'are', 'was',
+    'were', 'been', 'have', 'has', 'had', 'the', 'and', 'for', 'you', 'she',
+    'but', 'not', 'his', 'her', 'had', 'did', 'get', 'got', 'one', 'two',
+    'los', 'las', 'del', 'una', 'uno', 'que', 'con', 'por', 'los', 'las',
+    'sus', 'mas', 'muy', 'pero', 'sino', 'asi', 'aun', 'sin', 'son', 'fue',
+    'ser', 'hay', 'cada', 'mismo', 'misma', 'todos', 'todas', 'parte', 'gran',
+    'puede', 'partir', 'debe', 'hace', 'hacer', 'parte', 'vez', 'veces',
+    'donde', 'quien', 'cuyo', 'cuya', 'cuyos', 'cuyas'
+  ]);
+  
+  // Clean and extract words
+  const words = content
+    .toLowerCase()
+    .replace(/[^\wáéíóúñü\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w: string) => 
+      w.length > 5 && 
+      !stopWords.has(w) && 
+      !/^\d+$/.test(w)
+    );
+  
+  // Count frequency
+  const frequency = new Map<string, number>();
+  for (const word of words) {
+    frequency.set(word, (frequency.get(word) || 0) + 1);
+  }
+  
+  // Return top topics
+  return [...frequency.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxTopics)
+    .map(([word]) => word.charAt(0).toUpperCase() + word.slice(1));
+}
+
+// Generate a clean preview of content
+function generatePreview(content: string, maxLength: number = 200): { text: string; hasMore: boolean } {
+  if (!content) return { text: '', hasMore: false };
+  
+  // Take first sentence or first N chars
+  const firstSentence = content.split(/[.!?]/)[0].trim();
+  const preview = firstSentence.length > maxLength 
+    ? firstSentence.slice(0, maxLength) + '...'
+    : firstSentence;
+    
+  return {
+    text: preview,
+    hasMore: content.length > preview.length
+  };
+}
+
+// Generate graph data
 async function generateGraphData() {
   if (!projectStore.currentProject) {
     elements.value = { nodes: [], edges: [] };
@@ -204,142 +315,127 @@ async function generateGraphData() {
   isLoading.value = true;
   
   try {
-    // Fetch documents for current project
     const docs = await projectApi.getDocuments(projectStore.currentProject.id);
     projectDocuments.value = docs;
     
     const nodes: any[] = [];
     const edges: any[] = [];
+    const topicMap = new Map<string, { id: string; docs: string[]; count: number }>();
     
-    // Add document nodes
+    // Process each document
     for (const doc of docs) {
+      // Fetch chunks
+      let chunks: any[] = [];
+      try {
+        chunks = await documentApi.getChunks(doc.id);
+        documentChunks.value.set(doc.id, chunks);
+      } catch (err) {
+        console.error(`Failed to fetch chunks for ${doc.id}:`, err);
+      }
+      
+      // Combine all chunk content for topic extraction
+      const fullContent = chunks.map(c => c.content).join(' ');
+      const topics = extractMainTopics(fullContent, 5);
+      const preview = generatePreview(fullContent, 250);
+      
+      // Add document node
       nodes.push({
         data: {
           id: doc.id,
-          label: doc.name,
+          label: doc.name.replace(/\.[^/.]+$/, ''), // Remove extension
           type: 'document',
-          documentName: doc.name,
           documentId: doc.id,
-          content: doc.contentPreview,
+          documentName: doc.name,
+          allTopics: topics, // Store all topics for the panel
+          topTopics: topics.slice(0, 3),
+          preview: preview.text,
+          hasMoreContent: preview.hasMore,
+          chunkCount: chunks.length,
         },
       });
       
-      // Fetch chunks for this document
-      try {
-        const chunks = await documentApi.getChunks(doc.id);
-        documentChunks.value.set(doc.id, chunks);
-        
-        // Add chunk nodes and edges
-        for (let i = 0; i < chunks.length; i++) {
-          const chunk = chunks[i];
-          const chunkId = chunk.id;
-          
-          nodes.push({
-            data: {
-              id: chunkId,
-              label: `Chunk ${i + 1}`,
-              type: 'chunk',
-              documentId: doc.id,
-              documentName: doc.name,
-              content: chunk.content,
-            },
+      // Collect topics across documents
+      for (const topic of topics) {
+        const topicKey = topic.toLowerCase();
+        if (!topicMap.has(topicKey)) {
+          topicMap.set(topicKey, {
+            id: `topic-${topicKey}`,
+            docs: [doc.id],
+            count: 1,
           });
-          
+        } else {
+          const existing = topicMap.get(topicKey)!;
+          if (!existing.docs.includes(doc.id)) {
+            existing.docs.push(doc.id);
+            existing.count++;
+          }
+        }
+      }
+    }
+    
+    // Add topic nodes
+    for (const [topicName, topicData] of topicMap) {
+      // If showTopics is true, show ALL topics
+      // If false, only show topics that appear in 2+ docs
+      const shouldShow = showTopics.value || topicData.docs.length >= 2;
+      
+      if (shouldShow) {
+        nodes.push({
+          data: {
+            id: topicData.id,
+            label: topicName.charAt(0).toUpperCase() + topicName.slice(1),
+            type: 'topic',
+            documentCount: topicData.docs.length,
+            isShared: topicData.docs.length >= 2,
+          },
+        });
+        
+        // Connect topic to documents
+        for (const docId of topicData.docs) {
           edges.push({
             data: {
-              id: `edge-${doc.id}-${chunkId}`,
-              source: doc.id,
-              target: chunkId,
+              id: `edge-${docId}-${topicData.id}`,
+              source: docId,
+              target: topicData.id,
               type: 'contains',
             },
           });
         }
-      } catch (err) {
-        console.error(`Failed to fetch chunks for document ${doc.id}:`, err);
       }
     }
     
-    // Add semantic relationships between chunks based on shared keywords
-    const chunkNodes = nodes.filter(n => n.data.type === 'chunk');
-    const relationships = findSemanticRelationships(chunkNodes);
-    
-    for (const rel of relationships) {
-      edges.push({
-        data: {
-          id: `edge-related-${rel.source}-${rel.target}`,
-          source: rel.source,
-          target: rel.target,
-          type: 'related',
-          strength: rel.strength,
-        },
-      });
+    // Add relationships between documents that share topics
+    const docNodes = nodes.filter(n => n.data.type === 'document');
+    for (let i = 0; i < docNodes.length; i++) {
+      for (let j = i + 1; j < docNodes.length; j++) {
+        const docA = docNodes[i];
+        const docB = docNodes[j];
+        
+        // Find shared topics
+        const topicsA = new Set(docA.data.topTopics.map((t: string) => t.toLowerCase()));
+        const sharedTopics = docB.data.topTopics.filter((t: string) => topicsA.has(t.toLowerCase()));
+        
+        if (sharedTopics.length >= 2) {
+          edges.push({
+            data: {
+              id: `edge-related-${docA.data.id}-${docB.data.id}`,
+              source: docA.data.id,
+              target: docB.data.id,
+              type: 'related',
+              sharedTopics: sharedTopics.length,
+            },
+          });
+        }
+      }
     }
     
     elements.value = { nodes, edges };
   } catch (err) {
-    console.error('Failed to fetch project documents:', err);
+    console.error('Failed to generate graph:', err);
     elements.value = { nodes: [], edges: [] };
   } finally {
     isLoading.value = false;
   }
-}
-
-// Find semantic relationships between chunks based on shared keywords
-function findSemanticRelationships(chunks: any[]): Array<{source: string, target: string, strength: number}> {
-  const relationships: Array<{source: string, target: string, strength: number}> = [];
-  const MIN_SHARED_WORDS = 3;
-  const MAX_RELATIONSHIPS_PER_CHUNK = 3;
-  
-  // Extract keywords from each chunk (simple approach: significant words)
-  const chunkKeywords = chunks.map(chunk => {
-    const content = chunk.data.content?.toLowerCase() || '';
-    // Extract words longer than 4 chars, filter common stop words
-    const stopWords = new Set(['este', 'esta', 'esto', 'para', 'porque', 'como', 'cuando', 'donde', 'sobre', 'entre', 'desde', 'hasta', 'segun', 'mediante', 'durante', 'contra', 'hacia', 'traves', 'tambien', 'entonces', 'porque', 'porqué', 'qué', 'cual', 'cuales', 'donde', 'cuando', 'this', 'that', 'with', 'from', 'they', 'have', 'been', 'were', 'said', 'each', 'which', 'their', 'time', 'will', 'about', 'if', 'can', 'than', 'them']);
-    const words = content
-      .replace(/[^\wáéíóúñü]/g, ' ')
-      .split(/\s+/)
-      .filter((w: string) => w.length > 4 && !stopWords.has(w) && !/^\d+$/.test(w));
-    return {
-      id: chunk.data.id,
-      words: new Set(words),
-      docId: chunk.data.documentId,
-    };
-  });
-  
-  // Find relationships
-  for (let i = 0; i < chunkKeywords.length; i++) {
-    const chunkA = chunkKeywords[i];
-    const related: Array<{target: string, strength: number}> = [];
-    
-    for (let j = i + 1; j < chunkKeywords.length; j++) {
-      const chunkB = chunkKeywords[j];
-      
-      // Skip if same document (already connected via 'contains')
-      if (chunkA.docId === chunkB.docId) continue;
-      
-      // Find shared words
-      const sharedWords = [...chunkA.words].filter(w => chunkB.words.has(w));
-      
-      if (sharedWords.length >= MIN_SHARED_WORDS) {
-        const strength = Math.min(sharedWords.length / 10, 1); // Normalize to 0-1
-        related.push({ target: chunkB.id, strength });
-      }
-    }
-    
-    // Keep only top relationships for this chunk
-    related
-      .sort((a, b) => b.strength - a.strength)
-      .slice(0, MAX_RELATIONSHIPS_PER_CHUNK)
-      .forEach(rel => {
-        relationships.push({
-          source: chunkA.id,
-          target: rel.target,
-          strength: rel.strength,
-        });
-      });
-  }
-  
-  return relationships;
 }
 
 // Initialize Cytoscape
@@ -348,24 +444,24 @@ function initGraph() {
   
   cy.value = cytoscape({
     container: graphRef.value,
-    elements: elements.value,
+    elements: [],
     style: [
       {
         selector: 'node',
         style: {
           'background-color': '#3B82F6',
           'label': 'data(label)',
-          'width': 40 as any,
-          'height': 40 as any,
-          'font-size': '12px',
-          'text-valign': 'bottom',
+          'font-size': '13px',
+          'font-weight': 600,
+          'text-valign': 'center',
           'text-halign': 'center',
-          'text-margin-y': 8,
-          'color': '#374151',
-          'text-background-color': '#ffffff',
-          'text-background-opacity': 0.8,
-          'text-background-padding': 3 as any,
-          'text-background-shape': 'roundrectangle',
+          'color': '#ffffff',
+          'text-outline-color': '#1E40AF',
+          'text-outline-width': 2,
+          'text-wrap': 'wrap',
+          'text-max-width': '140px',
+          'transition-property': 'background-color, border-color, opacity',
+          'transition-duration': 0.3 as any,
         },
       },
       {
@@ -373,24 +469,31 @@ function initGraph() {
         style: {
           'background-color': '#3B82F6',
           'shape': 'roundrectangle',
-          'width': 80 as any,
-          'height': 50 as any,
+          'width': 160 as any,
+          'height': 60 as any,
+          'border-width': 3,
+          'border-color': '#1D4ED8',
+          'font-size': '14px',
         },
       },
       {
-        selector: 'node[type="chunk"]',
+        selector: 'node[type="topic"]',
         style: {
           'background-color': '#10B981',
           'shape': 'ellipse',
-          'width': 25 as any,
-          'height': 25 as any,
+          'width': 100 as any,
+          'height': 40 as any,
+          'border-width': 2,
+          'border-color': '#059669',
+          'font-size': '11px',
+          'text-outline-color': '#047857',
         },
       },
       {
         selector: 'node:selected',
         style: {
-          'border-width': 3,
           'border-color': '#EF4444',
+          'border-width': 4,
         },
       },
       {
@@ -399,67 +502,71 @@ function initGraph() {
           'width': 2,
           'line-color': '#9CA3AF',
           'target-arrow-color': '#9CA3AF',
-          'target-arrow-shape': 'triangle',
+          'target-arrow-shape': 'chevron',
+          'arrow-scale': 1.2,
           'curve-style': 'bezier',
-          'label': 'data(type)',
-          'font-size': '10px',
-          'color': '#6B7280',
-          'text-background-color': '#ffffff',
-          'text-background-opacity': 0.8,
-          'text-background-padding': 2 as any,
+          'transition-property': 'line-color, width, opacity',
+          'transition-duration': 0.3 as any,
         },
       },
       {
         selector: 'edge[type="contains"]',
         style: {
+          'line-color': '#10B981',
+          'target-arrow-color': '#10B981',
+          'width': 2,
           'line-style': 'solid',
-          'line-color': '#3B82F6',
-          'target-arrow-color': '#3B82F6',
         },
       },
       {
         selector: 'edge[type="related"]',
         style: {
+          'line-color': '#6B7280',
+          'target-arrow-color': '#6B7280',
+          'width': 1.5,
           'line-style': 'dashed',
-          'line-color': '#10B981',
-          'target-arrow-color': '#10B981',
-          'width': 1,
+          'opacity': 0.6,
         },
       },
       {
         selector: '.highlighted',
         style: {
-          'background-color': '#EF4444',
-          'line-color': '#EF4444',
-          'target-arrow-color': '#EF4444',
-          'transition-property': 'background-color, line-color, target-arrow-color',
-          'transition-duration': 0.3 as any,
+          'opacity': 1,
+          'z-index': 999,
         },
       },
       {
         selector: '.dimmed',
         style: {
-          'opacity': 0.2,
+          'opacity': 0.15,
         },
       },
     ],
     layout: {
       name: 'cose',
-      padding: 50,
-      nodeRepulsion: 400000,
-      edgeElasticity: 100,
-      gravity: 80,
-      numIter: 1000,
-      initialTemp: 200,
+      padding: 80,
+      nodeRepulsion: 800000,
+      edgeElasticity: 200,
+      gravity: 100,
+      numIter: 2000,
+      initialTemp: 300,
       coolingFactor: 0.95,
-      minTemp: 1.0,
+      minTemp: 1,
+      componentSpacing: 150,
+      nodeOverlap: 20,
+      idealEdgeLength: 120,
     } as any,
+    wheelSensitivity: 0.3,
+    minZoom: 0.3,
+    maxZoom: 3,
   });
   
   // Event handlers
   cy.value.on('tap', 'node', (evt) => {
-    selectedNode.value = evt.target.data();
-    selectedNode.value.id = evt.target.id();
+    selectedNode.value = {
+      id: evt.target.id(),
+      data: evt.target.data(),
+    };
   });
   
   cy.value.on('tap', (evt) => {
@@ -468,87 +575,112 @@ function initGraph() {
       cy.value?.elements().removeClass('dimmed highlighted');
     }
   });
+  
+
 }
 
-// Filter nodes based on active types and search
+// Filter elements based on user selection
 const filteredElements = computed(() => {
-  const activeTypes = Object.entries(activeNodeTypes.value)
-    .filter(([, active]) => active)
-    .map(([type]) => type);
-  
-  const filteredNodes = elements.value.nodes.filter((node) => {
-    const typeMatch = activeTypes.includes(node.data.type);
-    const searchMatch = !searchQuery.value || 
-      node.data.label.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
-      (node.data.content && node.data.content.toLowerCase().includes(searchQuery.value.toLowerCase()));
-    return typeMatch && searchMatch;
+  let nodes = elements.value.nodes.filter((node) => {
+    // Only filter by document visibility - topics are filtered in generateGraphData
+    if (node.data.type === 'document' && !showDocuments.value) return false;
+    
+    // Search filter
+    if (searchQuery.value) {
+      const query = searchQuery.value.toLowerCase();
+      const labelMatch = node.data.label.toLowerCase().includes(query);
+      const topicMatch = node.data.topTopics?.some((t: string) => t.toLowerCase().includes(query));
+      return labelMatch || topicMatch;
+    }
+    
+    return true;
   });
   
-  const nodeIds = new Set(filteredNodes.map((n) => n.data.id));
-  const filteredEdges = elements.value.edges.filter(
-    (e) => nodeIds.has(e.data.source) && nodeIds.has(e.data.target)
+  // Get connected nodes
+  const nodeIds = new Set(nodes.map(n => n.data.id));
+  
+  // If showing connections, include connected nodes
+  if (showConnections.value) {
+    const connectedIds = new Set(nodeIds);
+    for (const edge of elements.value.edges) {
+      if (nodeIds.has(edge.data.source) || nodeIds.has(edge.data.target)) {
+        connectedIds.add(edge.data.source);
+        connectedIds.add(edge.data.target);
+      }
+    }
+    
+    // Add missing nodes
+    for (const node of elements.value.nodes) {
+      if (connectedIds.has(node.data.id) && !nodeIds.has(node.data.id)) {
+        // Only add if type is enabled
+        if ((node.data.type === 'document' && showDocuments.value) ||
+            (node.data.type === 'topic' && showTopics.value)) {
+          nodes.push(node);
+        }
+      }
+    }
+  }
+  
+  // Filter edges
+  const finalNodeIds = new Set(nodes.map(n => n.data.id));
+  const edges = elements.value.edges.filter(
+    e => finalNodeIds.has(e.data.source) && finalNodeIds.has(e.data.target)
   );
   
-  return { nodes: filteredNodes, edges: filteredEdges };
+  return { nodes, edges };
 });
 
-// Update graph when filters change
+// Update graph when data changes
 watch(filteredElements, (newElements) => {
   if (!cy.value) return;
   
   cy.value.elements().remove();
   cy.value.add(newElements);
   
+  // Apply layout with animation
   const layout = cy.value.layout({
     name: 'cose',
-    padding: 50,
-    nodeRepulsion: 400000,
-    edgeElasticity: 100,
-    gravity: 80,
-    numIter: 100,
+    padding: 80,
+    nodeRepulsion: 800000,
+    edgeElasticity: 200,
+    gravity: 100,
+    numIter: 500,
     animate: true,
-    animationDuration: 500,
+    animationDuration: 600,
+    animationEasing: 'ease-out',
   } as any);
   
   layout.run();
-});
+}, { deep: true });
 
 // Watch for project changes
 watch(() => projectStore.currentProjectId, async () => {
   await generateGraphData();
-  if (cy.value) {
-    cy.value.elements().remove();
-    cy.value.add(filteredElements.value);
-    const layout = cy.value.layout({ name: 'cose', padding: 50 } as any);
-    layout.run();
-  }
 }, { immediate: true });
+
+// Watch for showTopics changes to regenerate graph
+watch(showTopics, async () => {
+  await generateGraphData();
+});
 
 // Actions
 async function refreshGraph() {
   await generateGraphData();
-  nextTick(() => {
-    if (cy.value) {
-      cy.value.elements().remove();
-      cy.value.add(filteredElements.value);
-      const layout = cy.value.layout({ name: 'cose', padding: 50 } as any);
-      layout.run();
-    }
-  });
 }
 
 function exportGraph() {
   const data = {
     project: projectStore.currentProject?.name,
-    nodes: elements.value.nodes.map((n) => n.data),
-    edges: elements.value.edges.map((e) => e.data),
     exportedAt: new Date().toISOString(),
+    nodes: elements.value.nodes.map(n => n.data),
+    edges: elements.value.edges.map(e => e.data),
   };
+  
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `knowledge-graph-${projectStore.currentProject?.name || 'export'}-${new Date().toISOString().split('T')[0]}.json`;
+  a.download = `knowledge-graph-${projectStore.currentProject?.name || 'export'}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -563,23 +695,24 @@ function highlightNeighbors(nodeId: string) {
   neighborhood.removeClass('dimmed').addClass('highlighted');
 }
 
-function openDocument(_docId: string) {
-  router.push(`/projects/${projectStore.currentProjectId}/documents`);
+function highlightTopicDocs(topicId: string) {
+  if (!cy.value) return;
+  
+  const topic = cy.value.getElementById(topicId);
+  const connectedDocs = topic.neighborhood('node[type="document"]');
+  
+  cy.value.elements().addClass('dimmed');
+  topic.removeClass('dimmed').addClass('highlighted');
+  connectedDocs.removeClass('dimmed').addClass('highlighted');
 }
 
-function getNodeSeverity(type: string): string {
-  const map: Record<string, string> = {
-    document: 'info',
-    chunk: 'success',
-  };
-  return map[type] || 'secondary';
+function openDocument(docId: string) {
+  router.push(`/documents?highlight=${docId}`);
 }
 
 // Lifecycle
 onMounted(() => {
-  nextTick(() => {
-    initGraph();
-  });
+  nextTick(() => initGraph());
 });
 
 onUnmounted(() => {
@@ -601,6 +734,7 @@ onUnmounted(() => {
   align-items: center;
   padding: 1rem 1.5rem;
   border-bottom: 1px solid var(--surface-border);
+  background-color: var(--surface-card);
 }
 
 .header-title {
@@ -662,9 +796,14 @@ onUnmounted(() => {
   border-color: #3B82F6 !important;
 }
 
-.type-toggle.type-chunk.p-highlight {
+.type-toggle.type-topic.p-highlight {
   background-color: #10B981 !important;
   border-color: #10B981 !important;
+}
+
+.type-toggle.type-connection.p-highlight {
+  background-color: #6B7280 !important;
+  border-color: #6B7280 !important;
 }
 
 .search-group {
@@ -677,19 +816,29 @@ onUnmounted(() => {
   padding: 0.5rem 1.5rem;
   background-color: var(--surface-ground);
   border-bottom: 1px solid var(--surface-border);
+  font-size: 0.875rem;
 }
 
 .legend-item {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.875rem;
 }
 
 .legend-dot {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
+}
+
+.legend-dot.document {
+  background-color: #3B82F6;
+  border: 2px solid #1D4ED8;
+}
+
+.legend-dot.topic {
+  background-color: #10B981;
+  border: 2px solid #059669;
 }
 
 .legend-divider {
@@ -700,25 +849,30 @@ onUnmounted(() => {
 }
 
 .legend-line {
-  width: 20px;
-  height: 2px;
-  background-color: var(--text-color-secondary);
+  width: 24px;
+  height: 3px;
 }
 
-.legend-line.solid {
-  background-color: #3B82F6;
-}
-
-.legend-line.dashed {
+.legend-line.contains {
   background-color: #10B981;
-  background-image: linear-gradient(to right, #10B981 50%, transparent 50%);
-  background-size: 8px 2px;
+}
+
+.legend-line.related {
+  background-color: #6B7280;
+  background-image: repeating-linear-gradient(
+    to right,
+    #6B7280,
+    #6B7280 5px,
+    transparent 5px,
+    transparent 10px
+  );
 }
 
 .graph-container {
   flex: 1;
   position: relative;
   overflow: hidden;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
 }
 
 .cytoscape-graph {
@@ -730,12 +884,12 @@ onUnmounted(() => {
   position: absolute;
   top: 1rem;
   right: 1rem;
-  width: 320px;
+  width: 360px;
+  max-height: calc(100% - 2rem);
   background-color: var(--surface-card);
   border: 1px solid var(--surface-border);
-  border-radius: 0.5rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  max-height: calc(100% - 2rem);
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
   overflow-y: auto;
 }
 
@@ -745,22 +899,22 @@ onUnmounted(() => {
   align-items: center;
   padding: 1rem;
   border-bottom: 1px solid var(--surface-border);
+  background-color: var(--surface-ground);
+  border-radius: 0.75rem 0.75rem 0 0;
 }
 
 .panel-header h3 {
   margin: 0;
   font-size: 1rem;
+  font-weight: 600;
 }
 
 .node-info {
-  padding: 1rem;
+  padding: 1.25rem;
 }
 
 .info-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 
 .info-row:last-child {
@@ -768,24 +922,68 @@ onUnmounted(() => {
 }
 
 .info-label {
+  display: block;
   font-size: 0.75rem;
   color: var(--text-color-secondary);
   text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.5rem;
 }
 
 .info-value {
   font-weight: 500;
+  color: var(--text-color);
 }
 
-.content-row {
-  margin-top: 0.5rem;
+.info-value.title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
-.node-content {
+.title-row {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--surface-border);
+  margin-bottom: 1rem;
+}
+
+.topics-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.topic-tag {
+  font-size: 0.75rem;
+}
+
+.content-preview {
+  background-color: var(--surface-ground);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--surface-border);
+}
+
+.content-preview p {
   margin: 0;
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: 1.6;
+  color: var(--text-color);
+}
+
+.content-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--surface-border);
+  font-size: 0.75rem;
   color: var(--text-color-secondary);
+}
+
+.content-hint i {
+  color: var(--primary-color);
 }
 
 .panel-actions {
@@ -794,6 +992,8 @@ onUnmounted(() => {
   gap: 0.5rem;
   padding: 1rem;
   border-top: 1px solid var(--surface-border);
+  background-color: var(--surface-ground);
+  border-radius: 0 0 0.75rem 0.75rem;
 }
 
 .graph-empty {
@@ -833,6 +1033,7 @@ onUnmounted(() => {
 .stat-value {
   font-size: 1.25rem;
   font-weight: 600;
+  color: var(--primary-color);
 }
 
 .stat-label {

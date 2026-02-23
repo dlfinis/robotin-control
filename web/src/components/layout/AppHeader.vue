@@ -16,6 +16,14 @@
     
     <div class="header-right">
       <Button
+        icon="pi pi-chart-bar"
+        text
+        rounded
+        @click="$router.push('/eval')"
+        v-tooltip="'Model Evaluation'"
+      />
+      
+      <Button
         :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
         text
         rounded
@@ -59,11 +67,19 @@
           
           <div class="setting-item">
             <label>API Base URL</label>
-            <InputText 
-              v-model="settings.apiUrl" 
-              placeholder="http://localhost:3456/api"
-              class="w-full"
-            />
+            <div class="flex gap-2">
+              <InputText 
+                v-model="settings.apiUrl" 
+                placeholder="http://localhost:3456/api"
+                class="w-full"
+              />
+              <Button 
+                icon="pi pi-refresh" 
+                text
+                @click="settings.apiUrl = defaultSettings.apiUrl"
+                v-tooltip="'Reset to default'"
+              />
+            </div>
             <small class="help-text">The base URL for the RoboRAG API server</small>
           </div>
         </div>
@@ -77,7 +93,7 @@
           
           <div class="setting-item">
             <label>Model Provider</label>
-            <Dropdown
+            <Select
               v-model="settings.provider"
               :options="providerOptions"
               optionLabel="label"
@@ -88,7 +104,7 @@
           
           <div class="setting-item">
             <label>Model Name</label>
-            <Dropdown
+            <Select
               v-model="settings.model"
               :options="modelOptions"
               optionLabel="label"
@@ -117,6 +133,42 @@
           </div>
         </div>
 
+        <!-- Embeddings Configuration -->
+        <div class="settings-section">
+          <h4 class="section-title">
+            <i class="pi pi-database"></i>
+            Embeddings Configuration
+          </h4>
+          
+          <div class="setting-item">
+            <label>Embedding Provider</label>
+            <Select
+              v-model="settings.embeddingProvider"
+              :options="embeddingProviderOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+            />
+            <small class="help-text">
+              Local (all-MiniLM) is free and runs on your machine. OpenAI/Mistral require API keys.
+            </small>
+          </div>
+          
+          <div v-if="settings.embeddingProvider !== 'local'" class="setting-item">
+            <label>API Key</label>
+            <Password 
+              v-model="settings.embeddingApiKey" 
+              :feedback="false"
+              toggleMask
+              class="w-full"
+              placeholder="Enter your API key"
+            />
+            <small class="help-text">
+              Your API key is stored locally and never sent to our servers
+            </small>
+          </div>
+        </div>
+
         <!-- Appearance -->
         <div class="settings-section">
           <h4 class="section-title">
@@ -126,7 +178,7 @@
           
           <div class="setting-item">
             <label>Theme</label>
-            <Dropdown
+            <Select
               v-model="settings.theme"
               :options="themeOptions"
               optionLabel="label"
@@ -187,8 +239,9 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import Dropdown from 'primevue/dropdown';
+import Select from 'primevue/select';
 import InputText from 'primevue/inputtext';
+import Password from 'primevue/password';
 import ToggleButton from 'primevue/togglebutton';
 import { useToast } from 'primevue/usetoast';
 
@@ -215,6 +268,8 @@ const defaultSettings = {
   model: 'deepseek-chat',
   reasoning: false,
   theme: 'aura-light-blue',
+  embeddingProvider: 'local', // 'local' | 'openai' | 'mistral'
+  embeddingApiKey: '',
 };
 
 // Reactive settings object
@@ -242,6 +297,12 @@ const modelOptions = computed(() => {
   return [];
 });
 
+const embeddingProviderOptions = [
+  { label: '🏠 Local (all-MiniLM-L6-v2) - Free', value: 'local' },
+  { label: '🌐 OpenAI (text-embedding-3-small)', value: 'openai' },
+  { label: '⚡ Mistral (mistral-embed)', value: 'mistral' },
+];
+
 function openSettings() {
   // Load current settings from localStorage
   const saved = localStorage.getItem('roborag_settings');
@@ -258,6 +319,7 @@ function openSettings() {
 
 function toggleTheme() {
   isDark.value = !isDark.value;
+  document.documentElement.classList.toggle('dark-mode', isDark.value);
   document.documentElement.classList.toggle('dark', isDark.value);
 }
 
@@ -268,11 +330,10 @@ async function saveSettings() {
     // Save to localStorage
     localStorage.setItem('roborag_settings', JSON.stringify(settings));
     
-    // Apply theme
-    const themeLink = document.querySelector('link[href*="primevue/resources/themes"]') as HTMLLinkElement;
-    if (themeLink) {
-      themeLink.href = themeLink.href.replace(/aura-[\w-]+/, settings.theme);
-    }
+    // Apply dark mode based on theme selection
+    isDark.value = settings.theme.includes('dark');
+    document.documentElement.classList.toggle('dark-mode', isDark.value);
+    document.documentElement.classList.toggle('dark', isDark.value);
     
     // Notify parent component
     emit('settings-changed', { ...settings });
@@ -311,9 +372,26 @@ async function loadExampleProject() {
   loadingExample.value = true;
   
   try {
+    // First check if API is reachable
+    const healthCheck = await fetch(`${settings.apiUrl.replace('/api', '')}/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(5000)
+    }).catch(() => null);
+    
+    if (!healthCheck || !healthCheck.ok) {
+      throw new Error(
+        `Cannot connect to API at ${settings.apiUrl}. ` +
+        `Please check:\n` +
+        `1. API server is running (bun start.ts api)\n` +
+        `2. API URL is correct in settings\n` +
+        `3. Default URL: http://localhost:3456/api`
+      );
+    }
+    
     const response = await fetch(`${settings.apiUrl}/projects/load-example`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(30000)
     });
     
     const data = await response.json();
@@ -334,11 +412,12 @@ async function loadExampleProject() {
       throw new Error(data.error || 'Failed to load example');
     }
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Failed to load example project';
     toast.add({
       severity: 'error',
-      summary: 'Error',
-      detail: error instanceof Error ? error.message : 'Failed to load example project',
-      life: 3000,
+      summary: 'Network Error',
+      detail: errorMessage,
+      life: 5000,
     });
   } finally {
     loadingExample.value = false;

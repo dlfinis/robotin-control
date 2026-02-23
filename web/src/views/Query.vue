@@ -48,7 +48,22 @@
     
     <!-- Main Chat Area -->
     <main class="chat-main">
-      <div v-if="!chatStore.currentSession" class="empty-chat">
+      <!-- Empty State - No Project -->
+      <div v-if="!projectStore.currentProject" class="empty-state">
+        <div class="empty-content">
+          <i class="pi pi-folder-open empty-icon"></i>
+          <h2>No Project Selected</h2>
+          <p>Select a project to start querying your knowledge base.</p>
+          <Button 
+            label="Go to Projects" 
+            icon="pi pi-arrow-right"
+            @click="$router.push('/projects')"
+          />
+        </div>
+      </div>
+      
+      <!-- Empty State - No Session -->
+      <div v-else-if="!chatStore.currentSession" class="empty-chat">
         <i class="pi pi-comments empty-icon"></i>
         <h2>Start a conversation</h2>
         <p>Select an existing conversation or start a new one to begin querying your knowledge base.</p>
@@ -75,56 +90,68 @@
             
             <!-- Content -->
             <div class="message-content">
-              <!-- Thinking indicator - only show if thinking was used for this message -->
-              <div v-if="message.thinking && message.usedThinking && !message.isStreaming" class="thinking-box">
-                <div class="thinking-header" @click="toggleThinking(message.id)">
+              <!-- Thinking indicator -->
+              <div v-if="(message.thinking || message.isStreaming) && message.role === 'assistant'" class="thinking-box">
+                <div class="thinking-header" @click="!message.isStreaming && toggleThinking(message.id)">
                   <i class="pi pi-brain"></i>
-                  <span>Thinking Process</span>
-                  <i :class="expandedThinking[message.id] ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i>
+                  <span v-if="message.isStreaming && !message.thinking">Analyzing...</span>
+                  <span v-else-if="message.isStreaming">{{ message.thinking }}</span>
+                  <span v-else>Thinking Process</span>
+                  <i v-if="!message.isStreaming" :class="expandedThinking[message.id] ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i>
+                  <i v-else class="pi pi-spin pi-spinner"></i>
                 </div>
-                <pre v-if="expandedThinking[message.id]" class="thinking-content">{{ message.thinking }}</pre>
+                <pre v-if="expandedThinking[message.id] && !message.isStreaming" class="thinking-content">{{ message.thinking }}</pre>
               </div>
               
-              <!-- Message text with parsed citations -->
-              <div class="message-text" v-html="formatMessageWithCitations(message.content, message.sources)"></div>
+              <!-- Message text with markdown and citations -->
+              <div class="message-text markdown-body" v-html="renderMessage(message)"></div>
               
               <!-- Message Actions -->
-              <div v-if="message.role === 'assistant' && !message.isStreaming" class="message-actions">
+              <div v-if="!message.isStreaming" class="message-actions">
                 <Button 
                   icon="pi pi-copy"
                   text
                   rounded
                   class="action-btn"
-                  v-tooltip="'Copy response'"
+                  v-tooltip="'Copy message'"
                   @click="copyMessage(message.content)"
+                />
+                <Button 
+                  v-if="message.role === 'assistant'"
+                  icon="pi pi-refresh"
+                  text
+                  rounded
+                  class="action-btn"
+                  v-tooltip="'Regenerate response'"
+                  @click="regenerateMessage(message)"
                 />
               </div>
               
               <!-- Sources Panel - Collapsible -->
-              <div v-if="message.sources?.length && !message.isStreaming" class="sources-panel">
-                <div class="sources-header" @click.stop.prevent="toggleSources(message.id)">
+              <div v-if="getUniqueSources(message.sources).length && !message.isStreaming" class="sources-panel">
+                <div class="sources-header" @click="toggleSources(message.id)">
                   <i class="pi pi-bookmark"></i>
-                  <span>Sources ({{ message.sources.length }})</span>
+                  <span>Sources ({{ getUniqueSources(message.sources).length }})</span>
                   <Tag 
-                    :value="`${Math.round(getAverageRelevance(message.sources) * 100)}% relevance`"
-                    :severity="getRelevanceSeverity(getAverageRelevance(message.sources))"
+                    :value="`${Math.round(getAverageRelevance(getUniqueSources(message.sources)) * 100)}% relevance`"
+                    :severity="getRelevanceSeverity(getAverageRelevance(getUniqueSources(message.sources)))"
                     class="relevance-tag"
                   />
                   <i :class="expandedSources[message.id] ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" class="expand-icon"></i>
                 </div>
                 
-                <div v-if="expandedSources[message.id]" class="sources-list">
+                <div v-show="expandedSources[message.id]" class="sources-list">
                   <div 
-                    v-for="(source, idx) in message.sources" 
-                    :key="source.chunkId"
+                    v-for="(source, idx) in getUniqueSources(message.sources)" 
+                    :key="source.documentId || idx"
                     class="source-item"
                   >
                     <div class="source-header">
                       <span class="source-number">[{{ idx + 1 }}]</span>
-                      <span class="source-name" :title="source.documentName">{{ source.documentName }}</span>
+                      <span class="source-name" :title="source.documentName || 'Unknown'">{{ source.documentName || 'Unknown document' }}</span>
                       <Tag 
-                        :value="`${Math.round(source.relevance * 100)}%`"
-                        :severity="getRelevanceSeverity(source.relevance)"
+                        :value="`${Math.round((source.relevance || 0) * 100)}%`"
+                        :severity="getRelevanceSeverity(source.relevance || 0)"
                         class="source-relevance"
                       />
                     </div>
@@ -156,6 +183,15 @@
                 <span></span>
                 <span></span>
               </div>
+              <Button 
+                v-if="currentCancelFn"
+                icon="pi pi-stop"
+                label="Stop"
+                severity="danger"
+                text
+                class="stop-btn"
+                @click="stopGeneration"
+              />
             </div>
           </div>
         </div>
@@ -167,35 +203,34 @@
             <span>{{ error }}</span>
           </div>
           
-          <div class="input-row">
-            <div class="input-wrapper">
-              <Textarea
-                v-model="newMessage"
-                placeholder="Ask about your project..."
-                :disabled="chatStore.isLoading"
-                rows="1"
-                autoResize
-                @keydown.enter.prevent="sendMessage"
-              />
-              <div class="input-actions">
-                <ToggleButton 
-                  v-model="useThinking"
-                  onIcon="pi pi-brain"
-                  offIcon="pi pi-brain"
-                  onLabel=""
-                  offLabel=""
-                  class="thinking-toggle"
-                  v-tooltip="useThinking ? 'Thinking mode on' : 'Thinking mode off'"
-                />
-              </div>
-            </div>
-            <Button 
-              icon="pi pi-send" 
-              :loading="chatStore.isLoading"
-              :disabled="!newMessage.trim()"
-              @click="sendMessage"
-              class="send-btn"
+          <div class="input-wrapper">
+            <Textarea
+              v-model="newMessage"
+              :placeholder="projectStore.currentProject ? `Ask about ${projectStore.currentProject.name}...` : 'Ask about your project...'"
+              :disabled="chatStore.isLoading"
+              rows="1"
+              autoResize
+              class="chat-input"
+              @keydown.enter.prevent="sendMessage"
             />
+            <div class="input-actions">
+              <ToggleButton 
+                v-model="useThinking"
+                onIcon="pi pi-brain"
+                offIcon="pi pi-brain"
+                onLabel=""
+                offLabel=""
+                class="thinking-toggle"
+                v-tooltip="useThinking ? 'Thinking mode on' : 'Thinking mode off'"
+              />
+              <Button 
+                icon="pi pi-send" 
+                :loading="chatStore.isLoading"
+                :disabled="!newMessage.trim()"
+                @click="sendMessage"
+                class="send-btn"
+              />
+            </div>
           </div>
           
           <div class="input-hints">
@@ -219,8 +254,12 @@ import ToggleButton from 'primevue/togglebutton';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { useChatStore, type Source } from '@/stores/chat';
+import { useProjectStore } from '@/stores/projects';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 
 const chatStore = useChatStore();
+const projectStore = useProjectStore();
 const toast = useToast();
 const newMessage = ref('');
 const useThinking = ref(false);
@@ -228,6 +267,13 @@ const error = ref<string | null>(null);
 const messagesContainer = ref<HTMLElement>();
 const expandedThinking = reactive<Record<string, boolean>>({});
 const expandedSources = reactive<Record<string, boolean>>({});
+const currentCancelFn = ref<(() => void) | null>(null);
+
+// Configure marked for safe rendering
+marked.setOptions({
+  breaks: true,
+  gfm: true,
+});
 
 // Auto-scroll to bottom when messages change
 watch(() => chatStore.messages.length, () => {
@@ -247,16 +293,54 @@ function scrollToBottom() {
 }
 
 function createNewSession() {
-  const name = prompt('Conversation name:', 'New Conversation');
-  if (name) {
-    chatStore.createSession(name);
-  }
+  chatStore.createSession();
 }
 
 function deleteSession(id: string) {
   if (confirm('Delete this conversation?')) {
     chatStore.deleteSession(id);
   }
+}
+
+// Deduplicate sources by document name
+function getUniqueSources(sources?: Source[]): Source[] {
+  if (!sources || sources.length === 0) return [];
+  
+  const seen = new Map<string, Source>();
+  for (const source of sources) {
+    const key = source.documentName || source.documentId || source.chunkId;
+    if (!seen.has(key)) {
+      seen.set(key, source);
+    }
+  }
+  return Array.from(seen.values());
+}
+
+// Render message with markdown and citations
+function renderMessage(message: { content: string; sources?: Source[] }): string {
+  let content = message.content;
+  const sources = getUniqueSources(message.sources);
+  
+  // Replace citations with styled spans
+  if (sources.length > 0) {
+    content = content.replace(/\[(\d+)\]/g, (match, num) => {
+      const idx = parseInt(num, 10) - 1;
+      if (idx >= 0 && idx < sources.length) {
+        const source = sources[idx];
+        const relevance = Math.round((source.relevance || 0) * 100);
+        return `<span class="citation-badge" data-doc="${source.documentName}" data-relevance="${relevance}">[${num}]</span>`;
+      }
+      return match;
+    });
+  }
+  
+  // Convert markdown to HTML
+  let html = marked.parse(content) as string;
+  
+  // Sanitize HTML
+  html = DOMPurify.sanitize(html);
+  
+  return html;
 }
 
 async function sendMessage() {
@@ -277,71 +361,39 @@ async function sendMessage() {
   });
 }
 
+function stopGeneration() {
+  if (currentCancelFn.value) {
+    currentCancelFn.value();
+    currentCancelFn.value = null;
+    toast.add({
+      severity: 'info',
+      summary: 'Stopped',
+      detail: 'Response generation stopped',
+      life: 2000,
+    });
+  }
+}
+
+function regenerateMessage(message: any) {
+  // Find the user message that triggered this response
+  const msgIndex = chatStore.messages.findIndex(m => m.id === message.id);
+  if (msgIndex > 0) {
+    const userMessage = chatStore.messages[msgIndex - 1];
+    if (userMessage.role === 'user') {
+      // Remove the assistant message and resend
+      chatStore.messages.splice(msgIndex, 1);
+      newMessage.value = userMessage.content;
+      sendMessage();
+    }
+  }
+}
+
 function toggleThinking(messageId: string) {
   expandedThinking[messageId] = !expandedThinking[messageId];
 }
 
 function toggleSources(messageId: string) {
   expandedSources[messageId] = !expandedSources[messageId];
-}
-
-function formatMessageWithCitations(content: string, sources?: Source[]): string {
-  if (!sources || sources.length === 0) {
-    return formatMessage(content);
-  }
-  
-  // Create a map of citation numbers to document names
-  const citationMap = new Map<number, Source>();
-  sources.forEach((source, idx) => {
-    citationMap.set(idx + 1, source);
-  });
-  
-  // Replace citation patterns like [1], [2], etc. with styled spans that have tooltips
-  let formattedContent = content;
-  
-  // First escape HTML
-  formattedContent = formattedContent
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  
-  // Replace citations with styled spans
-  formattedContent = formattedContent.replace(/\[(\d+)\]/g, (match, num) => {
-    const citationNum = parseInt(num, 10);
-    const source = citationMap.get(citationNum);
-    if (source) {
-      const relevance = Math.round(source.relevance * 100);
-      const tooltipText = `${source.documentName} (${relevance}% relevance)`;
-      return `<span class="citation-badge" title="${tooltipText}">[${num}]</span>`;
-    }
-    return match;
-  });
-  
-  // Apply markdown-like formatting
-  formattedContent = formattedContent
-    .replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/\n/g, '<br>');
-  
-  return formattedContent;
-}
-
-function formatMessage(content: string): string {
-  // Escape HTML first
-  let formatted = content
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  
-  // Simple markdown-like formatting
-  return formatted
-    .replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/\n/g, '<br>');
 }
 
 function copyMessage(content: string) {
@@ -363,8 +415,8 @@ function copyMessage(content: string) {
 }
 
 function getAverageRelevance(sources: Source[]): number {
-  if (sources.length === 0) return 0;
-  return sources.reduce((sum, s) => sum + s.relevance, 0) / sources.length;
+  if (!sources || sources.length === 0) return 0;
+  return sources.reduce((sum, s) => sum + (s.relevance || 0), 0) / sources.length;
 }
 
 function getRelevanceSeverity(relevance: number): string {
@@ -388,7 +440,8 @@ function getConfidenceSeverity(confidence: string): string {
   return map[confidence] || 'secondary';
 }
 
-function truncate(text: string, length: number): string {
+function truncate(text: string | undefined, length: number): string {
+  if (!text) return '';
   if (text.length <= length) return text;
   return text.slice(0, length) + '...';
 }
@@ -495,6 +548,39 @@ function truncate(text: string, length: number): string {
   overflow: hidden;
 }
 
+/* Empty State - No Project */
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background-color: var(--surface-ground);
+}
+
+.empty-content {
+  text-align: center;
+  color: var(--text-color-secondary);
+  max-width: 400px;
+}
+
+.empty-state .empty-icon {
+  font-size: 5rem;
+  margin-bottom: 1.5rem;
+  opacity: 0.5;
+  color: var(--primary-color);
+}
+
+.empty-state h2 {
+  color: var(--text-color);
+  margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+  margin-bottom: 1.5rem;
+  line-height: 1.6;
+}
+
 .empty-chat {
   flex: 1;
   display: flex;
@@ -524,12 +610,13 @@ function truncate(text: string, length: number): string {
 .message {
   display: flex;
   gap: 1rem;
-  max-width: 90%;
+  max-width: 85%;
 }
 
 .message--user {
   align-self: flex-end;
   flex-direction: row-reverse;
+  margin-left: auto;
 }
 
 .message--assistant {
@@ -556,33 +643,79 @@ function truncate(text: string, length: number): string {
   background-color: var(--surface-ground);
   padding: 1rem;
   border-radius: 0.75rem;
-  max-width: calc(100% - 52px);
+  max-width: 100%;
+  min-width: 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .message--user .message-content {
   background-color: var(--primary-color);
   color: var(--primary-color-text);
+  max-width: 100%;
 }
 
-.message-text {
+/* Markdown styling */
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3),
+.markdown-body :deep(h4) {
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.markdown-body :deep(h1) { font-size: 1.5rem; }
+.markdown-body :deep(h2) { font-size: 1.25rem; }
+.markdown-body :deep(h3) { font-size: 1.125rem; }
+
+.markdown-body :deep(p) {
+  margin-bottom: 0.75rem;
   line-height: 1.6;
 }
 
-.message-text :deep(pre) {
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) {
+  margin-bottom: 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.markdown-body :deep(li) {
+  margin-bottom: 0.25rem;
+}
+
+.markdown-body :deep(code) {
+  background-color: var(--surface-200);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  font-family: monospace;
+  font-size: 0.875em;
+}
+
+.markdown-body :deep(pre) {
   background-color: var(--surface-900);
+  color: var(--surface-0);
   padding: 1rem;
   border-radius: 0.5rem;
   overflow-x: auto;
   margin: 0.5rem 0;
 }
 
-.message-text :deep(code) {
-  font-family: 'Monaco', 'Menlo', monospace;
-  font-size: 0.875rem;
+.markdown-body :deep(pre code) {
+  background-color: transparent;
+  padding: 0;
+  color: inherit;
 }
 
-/* Citation badges in message text */
-.message-text :deep(.citation-badge) {
+.markdown-body :deep(blockquote) {
+  border-left: 4px solid var(--primary-color);
+  padding-left: 1rem;
+  margin: 0.5rem 0;
+  color: var(--text-color-secondary);
+}
+
+/* Citation badges */
+.markdown-body :deep(.citation-badge) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -593,13 +726,37 @@ function truncate(text: string, length: number): string {
   border-radius: 0.25rem;
   font-size: 0.7rem;
   font-weight: 600;
-  cursor: help;
+  cursor: pointer;
   margin: 0 0.125rem;
   transition: transform 0.15s;
+  position: relative;
 }
 
-.message-text :deep(.citation-badge:hover) {
+.markdown-body :deep(.citation-badge:hover) {
   transform: scale(1.15);
+}
+
+.markdown-body :deep(.citation-badge::after) {
+  content: attr(data-doc) " (" attr(data-relevance) "% relevance)";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: var(--surface-900);
+  color: var(--surface-0);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  z-index: 100;
+  margin-bottom: 0.5rem;
+}
+
+.markdown-body :deep(.citation-badge:hover::after) {
+  opacity: 1;
 }
 
 /* Message actions */
@@ -670,10 +827,16 @@ function truncate(text: string, length: number): string {
   font-size: 0.875rem;
   font-weight: 500;
   background-color: var(--surface-hover);
+  user-select: none;
+}
+
+.sources-header:hover {
+  background-color: var(--surface-border);
 }
 
 .sources-header .expand-icon {
   margin-left: auto;
+  transition: transform 0.2s;
 }
 
 .relevance-tag {
@@ -769,10 +932,16 @@ function truncate(text: string, length: number): string {
   30% { transform: translateY(-10px); }
 }
 
-/* Input Area */
+.stop-btn {
+  margin-top: 0.5rem;
+}
+
+/* Input Area - Fixed to full width */
 .input-area {
-  padding: 1rem;
+  padding: 1rem 1.5rem 1.25rem;
   border-top: 1px solid var(--surface-border);
+  background-color: var(--surface-card);
+  flex-shrink: 0;
 }
 
 .error-message {
@@ -781,39 +950,50 @@ function truncate(text: string, length: number): string {
   gap: 0.5rem;
   padding: 0.75rem;
   margin-bottom: 0.75rem;
-  background-color: var(--red-50);
+  background-color: var(--red-100);
   color: var(--red-700);
   border-radius: 0.5rem;
   font-size: 0.875rem;
 }
 
-.input-row {
+.input-wrapper {
   display: flex;
   gap: 0.75rem;
   align-items: flex-end;
-}
-
-.input-wrapper {
-  flex: 1;
+  width: 100%;
   position: relative;
 }
 
-.input-wrapper :deep(.p-inputtextarea) {
+.chat-input {
+  flex: 1;
+  min-height: 44px;
+  max-height: 200px;
+}
+
+.chat-input :deep(.p-inputtextarea) {
   width: 100%;
-  padding-right: 3rem;
+  padding: 0.75rem 1rem;
+  padding-right: 5.5rem;
+  border-radius: 1.5rem;
+  resize: none;
+  min-height: 44px;
+  max-height: 200px;
 }
 
 .input-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
   position: absolute;
   right: 0.5rem;
-  bottom: 0.5rem;
-  display: flex;
-  gap: 0.25rem;
+  bottom: 0.35rem;
+  z-index: 10;
 }
 
 .thinking-toggle {
-  width: 2rem !important;
-  height: 2rem !important;
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  border-radius: 50% !important;
 }
 
 .thinking-toggle.p-highlight {
@@ -822,16 +1002,20 @@ function truncate(text: string, length: number): string {
 }
 
 .send-btn {
-  height: 2.5rem;
-  width: 2.5rem;
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  border-radius: 50% !important;
 }
 
 .input-hints {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.5rem;
+  margin-top: 0.625rem;
   font-size: 0.75rem;
   color: var(--text-color-secondary);
+  padding: 0 0.75rem;
+  min-height: 1.25rem;
+  line-height: 1.25rem;
 }
 
 .thinking-hint {
@@ -839,5 +1023,26 @@ function truncate(text: string, length: number): string {
   align-items: center;
   gap: 0.25rem;
   color: var(--purple-500);
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .sessions-sidebar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 10;
+    transform: translateX(-100%);
+    transition: transform 0.3s;
+  }
+  
+  .sessions-sidebar.open {
+    transform: translateX(0);
+  }
+  
+  .message {
+    max-width: 95%;
+  }
 }
 </style>

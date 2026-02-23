@@ -9,7 +9,7 @@ export interface StreamCallbacks {
     relevance?: number;
     newProjectSuggestion?: string | null;
   }) => void;
-  onComplete?: (confidence: string) => void;
+  onComplete?: (confidence: string, sessionId?: string) => void;
   onError?: (error: string) => void;
 }
 
@@ -21,9 +21,15 @@ export const chatApi = {
   },
 
   // Streaming query with SSE
-  streamQuery(request: QueryRequest, callbacks: StreamCallbacks): () => void {
-    // For POST with SSE, we need to use fetch instead
+  streamQuery(request: QueryRequest & { sessionId?: string }, callbacks: StreamCallbacks): () => void {
     const abortController = new AbortController();
+    let isCompleted = false;
+    
+    const cleanup = () => {
+      isCompleted = true;
+    };
+    
+    console.log('[ChatAPI] Starting stream request:', { projectId: request.projectId, query: request.query.slice(0, 50) });
     
     fetch(`${api.defaults.baseURL}/api/query/stream`, {
       method: 'POST',
@@ -33,19 +39,36 @@ export const chatApi = {
       body: JSON.stringify(request),
       signal: abortController.signal,
     }).then(async (response) => {
+      console.log('[ChatAPI] Response received:', response.status, response.ok);
+      
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Unknown error');
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
+      }
+      
       if (!response.body) {
-        callbacks.onError?.('No response body');
-        return;
+        throw new Error('No response body');
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let eventCount = 0;
 
       try {
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
+          
+          if (done) {
+            console.log('[ChatAPI] Stream done, events received:', eventCount, 'completed:', isCompleted);
+            // Stream ended - if not completed yet, mark as complete
+            if (!isCompleted) {
+              cleanup();
+              console.log('[ChatAPI] Calling onComplete (stream ended)');
+              callbacks.onComplete?.('high');
+            }
+            break;
+          }
 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
@@ -55,6 +78,9 @@ export const chatApi = {
             if (line.startsWith('data: ')) {
               try {
                 const data = JSON.parse(line.slice(6));
+                eventCount++;
+                
+                console.log('[ChatAPI] Event:', data.type, eventCount);
                 
                 switch (data.type) {
                   case 'thinking':
@@ -71,29 +97,45 @@ export const chatApi = {
                     });
                     break;
                   case 'complete':
-                    callbacks.onComplete?.(data.confidence);
+                    if (!isCompleted) {
+                      cleanup();
+                      console.log('[ChatAPI] Calling onComplete (received complete event)');
+                      callbacks.onComplete?.(data.confidence, data.sessionId);
+                    }
                     break;
                   case 'error':
-                    callbacks.onError?.(data.message);
+                    if (!isCompleted) {
+                      cleanup();
+                      callbacks.onError?.(data.message);
+                    }
                     break;
                 }
               } catch (err) {
-                console.error('Failed to parse SSE data:', err);
+                console.error('[ChatAPI] Failed to parse SSE data:', err, line);
               }
             }
           }
         }
       } catch (err) {
-        if (err instanceof Error && err.name !== 'AbortError') {
-          callbacks.onError?.(err.message);
+        console.error('[ChatAPI] Stream error:', err);
+        if (!isCompleted) {
+          cleanup();
+          if (err instanceof Error && err.name !== 'AbortError') {
+            callbacks.onError?.(err.message);
+          }
         }
       }
     }).catch((err) => {
-      callbacks.onError?.(err.message);
+      console.error('[ChatAPI] Fetch error:', err);
+      if (!isCompleted) {
+        cleanup();
+        callbacks.onError?.(err.message);
+      }
     });
 
     // Return cancel function
     return () => {
+      console.log('[ChatAPI] Aborting stream');
       abortController.abort();
     };
   },
