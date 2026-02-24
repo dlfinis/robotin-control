@@ -27,6 +27,17 @@ import {
   getGlobalInferenceLevel,
   InferenceLevel,
 } from '@/core/settings/inference-settings';
+import {
+  getPersonalityConfig,
+  setGlobalPersonality,
+  setSessionPersonality,
+  getGlobalPersonality,
+  getSessionPersonality,
+  getPersonalityInfo,
+  buildPersonalityPrompt,
+  PersonalityType,
+  PERSONALITY_PRESETS,
+} from '@/core/settings/personality-settings';
 
 const config = getConfig();
 const PORT = process.env.PORT || 3456;
@@ -700,10 +711,16 @@ function buildHybridSystemPrompt(
 ): string {
   const docList = docNames.map((name, i) => `[${i + 1}] ${name}`).join('\n');
   
-  // Get inference settings for this session
-  const settings = getInferenceSettings(sessionId);
+  // Get settings for this session
+  const inferenceSettings = getInferenceSettings(sessionId);
+  const personalityConfig = getPersonalityConfig(sessionId);
   
-  const basePrompt = `Eres un asistente experto. Responde basándote en el contexto proporcionado.
+  // Build personality injection
+  const personalityPrompt = buildPersonalityPrompt(sessionId);
+  
+  const basePrompt = `Eres ${personalityConfig.name}, un asistente experto. Responde basándote en el contexto proporcionado.
+
+${personalityPrompt}
 
 === CONTEXTO DE DOCUMENTOS ===
 ${context}
@@ -712,15 +729,15 @@ ${context}
 DOCUMENTOS REFERENCIADOS:
 ${docList}
 
-NIVEL DE INFERENCIA: ${settings.level.toUpperCase()}
+NIVEL DE INFERENCIA: ${inferenceSettings.level.toUpperCase()}
 `;
 
   // Adjust rules based on inference level
-  const inferenceRule = settings.allowInference 
+  const inferenceRule = inferenceSettings.allowInference 
     ? '2. Si el contexto no define explícitamente el concepto pero describe elementos relacionados, INFIERE una respuesta basada en esos elementos\n3. Cita fuentes usando [1], [2], etc.\n4. Si haces inferencias, indícalo con: "[Inferencia: ...]"\n5. Sé conciso y preciso'
     : '2. Usa ÚNICAMENTE información explícita en los documentos\n3. NO infieras ni asumas información no presente\n4. Cita fuentes usando [1], [2], etc.\n5. Sé conciso y preciso';
 
-  const highInferenceRule = settings.allowInference
+  const highInferenceRule = inferenceSettings.allowInference
     ? '2. CONSTRUYE respuestas conectando conceptos relacionados del contexto\n3. Puedes INFERIR definiciones a partir de descripciones de elementos relacionados\n4. Cita fuentes usando [1], [2], etc.\n5. Marca inferencias como: "[Inferencia: ...]"'
     : '2. Usa ÚNICAMENTE información explícita en los documentos\n3. NO infieras ni sintetices información no presente\n4. Cita fuentes usando [1], [2], etc.';
 
@@ -1422,6 +1439,103 @@ async function handleApi(req: Request): Promise<Response | null> {
         sessionId,
         level: settings.level,
         settings: settings
+      });
+    }
+    
+    // GET /api/settings/personality - Get available personalities
+    if (pathname === '/api/settings/personality' && method === 'GET') {
+      const querySessionId = url.searchParams.get('sessionId') || undefined;
+      const currentConfig = getPersonalityConfig(querySessionId);
+      
+      // Return available presets and current config
+      const presets = Object.entries(PERSONALITY_PRESETS).map(([key, config]) => ({
+        type: key,
+        ...getPersonalityInfo(key as PersonalityType),
+        traits: {
+          formality: config.formality,
+          humor: config.humor,
+          enthusiasm: config.enthusiasm,
+          creativity: config.creativity,
+          directness: config.directness,
+        },
+      }));
+      
+      return json({
+        global: getGlobalPersonality(),
+        current: {
+          type: currentConfig.type,
+          name: currentConfig.name,
+          ...getPersonalityInfo(currentConfig.type),
+        },
+        presets,
+      });
+    }
+    
+    // POST /api/settings/personality - Set global personality
+    if (pathname === '/api/settings/personality' && method === 'POST') {
+      const body = await req.json();
+      const { type, customConfig } = body;
+      
+      if (!type || !['alfred', 'tars', 'guide', 'jarvis', 'kitt', 'custom'].includes(type)) {
+        return json({ error: 'Invalid personality type' }, 400);
+      }
+      
+      setGlobalPersonality(type as PersonalityType, customConfig);
+      log('INFO', 'Global personality updated', { type });
+      
+      return json({
+        message: 'Global personality updated',
+        type,
+        personality: getPersonalityInfo(type as PersonalityType),
+      });
+    }
+    
+    // POST /api/sessions/:sessionId/personality - Set personality for a session
+    const sessionPersonalityMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/personality$/);
+    if (sessionPersonalityMatch && method === 'POST') {
+      const sessionId = sessionPersonalityMatch[1];
+      const body = await req.json();
+      const { type, customConfig } = body;
+      
+      if (!type || !['alfred', 'tars', 'guide', 'jarvis', 'kitt', 'custom'].includes(type)) {
+        return json({ error: 'Invalid personality type' }, 400);
+      }
+      
+      // Verify session exists or create it
+      if (!sessions.has(sessionId)) {
+        sessions.set(sessionId, { id: sessionId, messages: [] });
+      }
+      
+      setSessionPersonality(sessionId, type as PersonalityType, customConfig);
+      log('INFO', 'Session personality updated', { sessionId, type });
+      
+      return json({
+        message: 'Session personality updated',
+        sessionId,
+        type,
+        personality: getPersonalityInfo(type as PersonalityType),
+      });
+    }
+    
+    // GET /api/sessions/:sessionId/personality - Get personality for a session
+    if (sessionPersonalityMatch && method === 'GET') {
+      const sessionId = sessionPersonalityMatch[1];
+      const config = getPersonalityConfig(sessionId);
+      const sessionType = getSessionPersonality(sessionId);
+      
+      return json({
+        sessionId,
+        type: config.type,
+        name: config.name,
+        ...getPersonalityInfo(config.type),
+        traits: {
+          formality: config.formality,
+          humor: config.humor,
+          enthusiasm: config.enthusiasm,
+          creativity: config.creativity,
+          directness: config.directness,
+        },
+        isSessionOverride: sessionType !== null,
       });
     }
     

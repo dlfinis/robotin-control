@@ -214,6 +214,14 @@
               @keydown.enter.prevent="sendMessage"
             />
             <div class="input-actions">
+              <!-- Personality Button -->
+              <Button
+                :icon="currentPersonalityIcon"
+                class="personality-btn"
+                :class="`personality-${selectedPersonality}`"
+                v-tooltip="`Personalidad: ${currentPersonalityName}`"
+                @click="showPersonalityDialog = true"
+              />
               <!-- Inference Level Selector -->
               <Select
                 v-model="selectedInferenceLevel"
@@ -245,6 +253,10 @@
           
           <div class="input-hints">
             <span>Press Enter to send, Shift+Enter for new line</span>
+            <span v-if="selectedPersonality" class="personality-hint">
+              <i class="pi pi-user"></i>
+              {{ currentPersonalityName }} está listo para ayudar
+            </span>
             <span v-if="selectedInferenceLevel" class="inference-hint">
               <i class="pi pi-sliders-h"></i>
               {{ inferenceHint }}
@@ -257,6 +269,24 @@
         </div>
       </template>
     </main>
+    
+    <!-- Personality Selector Dialog -->
+    <Dialog 
+      v-model:visible="showPersonalityDialog" 
+      header="Elige tu compañero" 
+      modal
+      class="personality-dialog"
+      :style="{ width: '500px' }"
+    >
+      <div class="personality-intro">
+        <p>Cada personalidad tiene su propio estilo de comunicación y forma de ayudarte.</p>
+      </div>
+      <PersonalitySelector 
+        v-model="selectedPersonality"
+        :session-id="chatStore.currentSessionId || undefined"
+        @change="onPersonalityChange"
+      />
+    </Dialog>
   </div>
 </template>
 
@@ -267,16 +297,20 @@ import Textarea from 'primevue/textarea';
 import ToggleButton from 'primevue/togglebutton';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
+import Dialog from 'primevue/dialog';
 import { useToast } from 'primevue/usetoast';
 import { useChatStore, type Source } from '@/stores/chat';
 import { useProjectStore } from '@/stores/projects';
 import { useSettingsStore, type InferenceLevel } from '@/stores/settings';
+import { usePersonalityStore, type PersonalityType } from '@/stores/personality';
+import PersonalitySelector from '@/components/PersonalitySelector.vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 const chatStore = useChatStore();
 const projectStore = useProjectStore();
 const settingsStore = useSettingsStore();
+const personalityStore = usePersonalityStore();
 const toast = useToast();
 const newMessage = ref('');
 const useThinking = ref(false);
@@ -295,6 +329,26 @@ const inferenceOptions = [
 
 const selectedInferenceLevel = ref<InferenceLevel>('balanced');
 
+// Personality
+const selectedPersonality = ref<PersonalityType>('alfred');
+const showPersonalityDialog = ref(false);
+
+const currentPersonalityName = computed(() => {
+  return personalityStore.currentPersonality?.name || 'Alfred';
+});
+
+const currentPersonalityIcon = computed(() => {
+  const icons: Record<PersonalityType, string> = {
+    alfred: '🎩',
+    tars: '🤖',
+    guide: '📖',
+    jarvis: '🔷',
+    kitt: '🚗',
+    custom: '⚙️',
+  };
+  return icons[selectedPersonality.value];
+});
+
 const inferenceHint = computed(() => {
   return settingsStore.levelDescriptions[selectedInferenceLevel.value];
 });
@@ -305,8 +359,13 @@ watch(() => chatStore.currentSessionId, async (sessionId) => {
     // Try to get session-specific level, fallback to global
     const sessionSettings = await settingsStore.fetchSessionSettings(sessionId);
     selectedInferenceLevel.value = sessionSettings?.level || settingsStore.globalLevel;
+    
+    // Load session personality
+    const sessionPersonality = await personalityStore.fetchSessionPersonality(sessionId);
+    selectedPersonality.value = sessionPersonality?.type || personalityStore.globalPersonality;
   } else {
     selectedInferenceLevel.value = settingsStore.globalLevel;
+    selectedPersonality.value = personalityStore.globalPersonality;
   }
 }, { immediate: true });
 
@@ -331,12 +390,36 @@ async function onInferenceLevelChange() {
   }
 }
 
+async function onPersonalityChange() {
+  if (!chatStore.currentSessionId) return;
+  
+  try {
+    await personalityStore.setSessionPersonality(chatStore.currentSessionId, selectedPersonality.value);
+    showPersonalityDialog.value = false;
+    toast.add({
+      severity: 'success',
+      summary: 'Personalidad actualizada',
+      detail: `${currentPersonalityName.value} está listo para ayudarte`,
+      life: 2000,
+    });
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'No se pudo actualizar la personalidad',
+      life: 3000,
+    });
+  }
+}
+
 onMounted(async () => {
   // Load global settings on mount
   try {
     await settingsStore.fetchGlobalSettings();
+    await personalityStore.fetchPersonalities();
     if (!chatStore.currentSessionId) {
       selectedInferenceLevel.value = settingsStore.globalLevel;
+      selectedPersonality.value = personalityStore.globalPersonality;
     }
   } catch (err) {
     console.error('Failed to load settings:', err);
@@ -1093,6 +1176,58 @@ function truncate(text: string | undefined, length: number): string {
   gap: 0.25rem;
 }
 
+.personality-hint {
+  color: var(--purple-500);
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.personality-btn {
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  border-radius: 50% !important;
+  font-size: 1.1rem !important;
+  padding: 0 !important;
+  transition: all 0.2s ease;
+}
+
+.personality-btn:hover {
+  transform: scale(1.05);
+}
+
+/* Personality-specific button colors */
+.personality-alfred {
+  background: linear-gradient(135deg, #2c3e50, #34495e) !important;
+  border-color: #2c3e50 !important;
+}
+
+.personality-tars {
+  background: linear-gradient(135deg, #34495e, #5d6d7e) !important;
+  border-color: #34495e !important;
+}
+
+.personality-guide {
+  background: linear-gradient(135deg, #f39c12, #f5b041) !important;
+  border-color: #f39c12 !important;
+}
+
+.personality-jarvis {
+  background: linear-gradient(135deg, #3498db, #5dade2) !important;
+  border-color: #3498db !important;
+}
+
+.personality-kitt {
+  background: linear-gradient(135deg, #e74c3c, #ec7063) !important;
+  border-color: #e74c3c !important;
+}
+
+.personality-custom {
+  background: linear-gradient(135deg, #9b59b6, #af7ac5) !important;
+  border-color: #9b59b6 !important;
+}
+
 .send-btn {
   width: 2.25rem !important;
   height: 2.25rem !important;
@@ -1115,6 +1250,25 @@ function truncate(text: string | undefined, length: number): string {
   align-items: center;
   gap: 0.25rem;
   color: var(--purple-500);
+}
+
+/* Personality Dialog */
+.personality-dialog :deep(.p-dialog-header) {
+  padding: 1.25rem 1.5rem;
+}
+
+.personality-dialog :deep(.p-dialog-content) {
+  padding: 0 1.5rem 1.5rem;
+}
+
+.personality-intro {
+  margin-bottom: 1rem;
+  color: var(--text-color-secondary);
+  font-size: 0.9rem;
+}
+
+.personality-intro p {
+  margin: 0;
 }
 
 /* Mobile responsive */
