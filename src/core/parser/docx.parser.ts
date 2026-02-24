@@ -1,58 +1,63 @@
-import type { DocumentParser, ParsedDocument } from './parser.interface';
-import type { DocxMetadata } from '../../models/types';
-import { getLogger } from '../../utils/logger';
+import type { DocxMetadata } from "../../models/types";
+import { getLogger } from "../../utils/logger";
+import type { DocumentParser, ParsedDocument } from "./parser.interface";
 
-const logger = getLogger().child({ module: 'DocxParser' });
+const logger = getLogger().child({ module: "DocxParser" });
 
 /**
  * Parser for Microsoft Word documents (.docx)
  * Extracts text content and metadata from DOCX files
  */
 export class DocxParser implements DocumentParser {
-  async parse(input: Buffer | string): Promise<ParsedDocument> {
-    try {
-      // Dynamic import to avoid loading if not needed
-      const mammoth = await import('mammoth');
-      
-      const result = await mammoth.extractRawText({
-        buffer: input as Buffer,
-      });
+	async parse(input: Buffer | string): Promise<ParsedDocument> {
+		try {
+			// Dynamic import to avoid loading if not needed
+			const mammoth = await import("mammoth");
 
-      const metadata: DocxMetadata = {
-        wordCount: this.estimateWordCount(result.value),
-        hasImages: false, // mammoth doesn't expose this easily
-        styleCount: 0, // Would need more complex parsing
-      };
+			const result = await mammoth.extractRawText({
+				buffer: input as Buffer,
+			});
 
-      logger.debug({ wordCount: metadata.wordCount }, 'DOCX parsed successfully');
+			const metadata: DocxMetadata = {
+				wordCount: this.estimateWordCount(result.value),
+				hasImages: false, // mammoth doesn't expose this easily
+				styleCount: 0, // Would need more complex parsing
+			};
 
-      return {
-        content: result.value,
-        metadata,
-      };
-    } catch (error) {
-      logger.error({ error }, 'Failed to parse DOCX');
-      throw new Error(`DOCX parsing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
-  }
+			logger.debug(
+				{ wordCount: metadata.wordCount },
+				"DOCX parsed successfully",
+			);
 
-  canParse(input: Buffer | string, fileName?: string): boolean {
-    // Check by file extension
-    if (fileName) {
-      const ext = fileName.toLowerCase();
-      if (ext.endsWith('.docx')) return true;
-    }
+			return {
+				content: result.value,
+				metadata,
+			};
+		} catch (error) {
+			logger.error({ error }, "Failed to parse DOCX");
+			throw new Error(
+				`DOCX parsing failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
+		}
+	}
 
-    // Check by DOCX magic number: PK (ZIP format)
-    if (input instanceof Buffer) {
-      // DOCX is a ZIP file, starts with PK
-      return input.slice(0, 2).toString('hex') === '504b';
-    }
+	canParse(input: Buffer | string, fileName?: string): boolean {
+		// Check by file extension
+		if (fileName) {
+			const ext = fileName.toLowerCase();
+			if (ext.endsWith(".docx")) return true;
+		}
 
-    return false;
-  }
+		// Check by DOCX magic number: PK (ZIP format)
+		if (input instanceof Buffer) {
+			// DOCX is a ZIP file, starts with PK
+			return input.slice(0, 2).toString("hex") === "504b";
+		}
 
-  private estimateWordCount(text: string): number {
-    return text.split(/\s+/).filter(w => w.length > 0).length;
-  }
+		return false;
+	}
+
+	private estimateWordCount(text: string): number {
+		return text.split(/\s+/).filter((w) => w.length > 0).length;
+	}
 }

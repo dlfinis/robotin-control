@@ -1,22 +1,22 @@
-import { getLogger } from '../../utils/logger';
-import type { RetrievedChunk } from './retrieval.service';
-import type { AnalyzedQuery, QueryIntent } from './query-analyzer';
+import { getLogger } from "../../utils/logger";
+import type { AnalyzedQuery, QueryIntent } from "./query-analyzer";
+import type { RetrievedChunk } from "./retrieval.service";
 
-const logger = getLogger().child({ module: 'PromptBuilder' });
+const logger = getLogger().child({ module: "PromptBuilder" });
 
 /**
  * Response format type
  */
-export type ResponseFormat = 'markdown' | 'json';
+export type ResponseFormat = "markdown" | "json";
 
 /**
  * Built prompt with metadata
  */
 export interface BuiltPrompt {
-  systemPrompt: string;
-  userPrompt: string;
-  contextChunks: RetrievedChunk[];
-  estimatedTokens: number;
+	systemPrompt: string;
+	userPrompt: string;
+	contextChunks: RetrievedChunk[];
+	estimatedTokens: number;
 }
 
 /**
@@ -24,48 +24,54 @@ export interface BuiltPrompt {
  * Ensures responses are grounded in provided context
  */
 export class PromptBuilder {
-  private readonly MAX_CONTEXT_TOKENS = 4000;
-  private readonly TOKEN_ESTIMATE_RATIO = 4; // chars per token (rough estimate)
+	private readonly MAX_CONTEXT_TOKENS = 4000;
+	private readonly TOKEN_ESTIMATE_RATIO = 4; // chars per token (rough estimate)
 
-  /**
-   * Build a complete prompt for the query
-   */
-  build(
-    query: AnalyzedQuery,
-    chunks: RetrievedChunk[],
-    format: ResponseFormat = 'markdown'
-  ): BuiltPrompt {
-    // Select chunks that fit in context window
-    const selectedChunks = this.selectChunks(chunks);
+	/**
+	 * Build a complete prompt for the query
+	 */
+	build(
+		query: AnalyzedQuery,
+		chunks: RetrievedChunk[],
+		format: ResponseFormat = "markdown",
+	): BuiltPrompt {
+		// Select chunks that fit in context window
+		const selectedChunks = this.selectChunks(chunks);
 
-    // Build system prompt
-    const systemPrompt = this.buildSystemPrompt(query.intent, format);
+		// Build system prompt
+		const systemPrompt = this.buildSystemPrompt(query.intent, format);
 
-    // Build user prompt with context
-    const userPrompt = this.buildUserPrompt(query, selectedChunks, format);
+		// Build user prompt with context
+		const userPrompt = this.buildUserPrompt(query, selectedChunks, format);
 
-    const estimatedTokens = this.estimateTokens(systemPrompt + userPrompt);
+		const estimatedTokens = this.estimateTokens(systemPrompt + userPrompt);
 
-    logger.debug({ 
-      query: query.normalized,
-      chunksUsed: selectedChunks.length,
-      estimatedTokens,
-      format 
-    }, 'Prompt built');
+		logger.debug(
+			{
+				query: query.normalized,
+				chunksUsed: selectedChunks.length,
+				estimatedTokens,
+				format,
+			},
+			"Prompt built",
+		);
 
-    return {
-      systemPrompt,
-      userPrompt,
-      contextChunks: selectedChunks,
-      estimatedTokens,
-    };
-  }
+		return {
+			systemPrompt,
+			userPrompt,
+			contextChunks: selectedChunks,
+			estimatedTokens,
+		};
+	}
 
-  /**
-   * Build the system prompt with strict anti-hallucination instructions
-   */
-  private buildSystemPrompt(intent: QueryIntent, format: ResponseFormat): string {
-    const baseInstructions = `You are a technical documentation assistant. Your responses must be:
+	/**
+	 * Build the system prompt with strict anti-hallucination instructions
+	 */
+	private buildSystemPrompt(
+		intent: QueryIntent,
+		format: ResponseFormat,
+	): string {
+		const baseInstructions = `You are a technical documentation assistant. Your responses must be:
 
 1. **GROUNDED IN FACTS**: Only use information from the provided context. Do not use external knowledge.
 2. **CITATION REQUIRED**: Cite sources for every significant claim using [source:N] format.
@@ -73,15 +79,16 @@ export class PromptBuilder {
 4. **PRECISE**: Be specific and technical. Avoid vague generalizations.
 5. **STRUCTURED**: Organize information clearly with headers, lists, and code blocks as appropriate.`;
 
-    const antiHallucination = `\n\n**CRITICAL - ANTI-HALLUCINATION RULES**:
+		const antiHallucination = `\n\n**CRITICAL - ANTI-HALLUCINATION RULES**:
 - NEVER invent API endpoints, parameters, or return values not in the context
 - NEVER make up code examples
 - NEVER assume functionality not explicitly documented
 - If information seems incomplete, state what is missing
 - When uncertain, express confidence level (high/medium/low)`;
 
-    const formatInstructions = format === 'json' 
-      ? `\n\n**OUTPUT FORMAT - JSON**:
+		const formatInstructions =
+			format === "json"
+				? `\n\n**OUTPUT FORMAT - JSON**:
 Respond with a JSON object containing:
 {
   "answer": "Your detailed answer with citations",
@@ -89,7 +96,7 @@ Respond with a JSON object containing:
   "sources": [1, 2, 3],
   "missingInfo": "Any information that would be needed for a complete answer"
 }`
-      : `\n\n**OUTPUT FORMAT - MARKDOWN**:
+				: `\n\n**OUTPUT FORMAT - MARKDOWN**:
 Use markdown formatting:
 - Headers (##) for sections
 - Code blocks (\`\`\`language) for code
@@ -97,131 +104,147 @@ Use markdown formatting:
 - **Bold** for important terms
 - [source:N] citations inline`;
 
-    const intentSpecific = this.getIntentSpecificInstructions(intent);
+		const intentSpecific = this.getIntentSpecificInstructions(intent);
 
-    return baseInstructions + antiHallucination + formatInstructions + intentSpecific;
-  }
+		return (
+			baseInstructions + antiHallucination + formatInstructions + intentSpecific
+		);
+	}
 
-  /**
-   * Get intent-specific instructions
-   */
-  private getIntentSpecificInstructions(intent: QueryIntent): string {
-    const instructions: Record<QueryIntent, string> = {
-      definition: '\n\n**TASK - DEFINITION**: Provide a clear, technical definition. Include purpose, key characteristics, and relationships to other concepts.',
-      how_to: '\n\n**TASK - HOW-TO**: Provide step-by-step instructions. Number each step. Include prerequisites and expected outcomes.',
-      comparison: '\n\n**TASK - COMPARISON**: Create a structured comparison. Use a table if comparing multiple items. Highlight key differences clearly.',
-      troubleshoot: '\n\n**TASK - TROUBLESHOOTING**: Identify the issue, provide diagnostic steps, and offer solutions. Include common causes.',
-      architecture: '\n\n**TASK - ARCHITECTURE**: Describe components, their relationships, and data flow. Reference diagrams if available.',
-      api_reference: '\n\n**TASK - API REFERENCE**: Document endpoints, methods, parameters, and responses. Include example requests/responses.',
-      example: '\n\n**TASK - EXAMPLE**: Provide concrete, runnable examples. Explain what the code does and when to use it.',
-      general: '',
-    };
+	/**
+	 * Get intent-specific instructions
+	 */
+	private getIntentSpecificInstructions(intent: QueryIntent): string {
+		const instructions: Record<QueryIntent, string> = {
+			definition:
+				"\n\n**TASK - DEFINITION**: Provide a clear, technical definition. Include purpose, key characteristics, and relationships to other concepts.",
+			how_to:
+				"\n\n**TASK - HOW-TO**: Provide step-by-step instructions. Number each step. Include prerequisites and expected outcomes.",
+			comparison:
+				"\n\n**TASK - COMPARISON**: Create a structured comparison. Use a table if comparing multiple items. Highlight key differences clearly.",
+			troubleshoot:
+				"\n\n**TASK - TROUBLESHOOTING**: Identify the issue, provide diagnostic steps, and offer solutions. Include common causes.",
+			architecture:
+				"\n\n**TASK - ARCHITECTURE**: Describe components, their relationships, and data flow. Reference diagrams if available.",
+			api_reference:
+				"\n\n**TASK - API REFERENCE**: Document endpoints, methods, parameters, and responses. Include example requests/responses.",
+			example:
+				"\n\n**TASK - EXAMPLE**: Provide concrete, runnable examples. Explain what the code does and when to use it.",
+			general: "",
+		};
 
-    return instructions[intent] || '';
-  }
+		return instructions[intent] || "";
+	}
 
-  /**
-   * Build the user prompt with context
-   */
-  private buildUserPrompt(
-    query: AnalyzedQuery,
-    chunks: RetrievedChunk[],
-    format: ResponseFormat
-  ): string {
-    // Build context section
-    const contextSection = this.buildContextSection(chunks);
+	/**
+	 * Build the user prompt with context
+	 */
+	private buildUserPrompt(
+		query: AnalyzedQuery,
+		chunks: RetrievedChunk[],
+		format: ResponseFormat,
+	): string {
+		// Build context section
+		const contextSection = this.buildContextSection(chunks);
 
-    // Build query section
-    const querySection = `## Question\n\n${query.original}`;
+		// Build query section
+		const querySection = `## Question\n\n${query.original}`;
 
-    // Build constraints
-    const constraints = `\n\n## Constraints\n- Answer based ONLY on the provided context\n- Cite sources using [source:N] format\n- Be concise but complete\n- If information is insufficient, say so explicitly`;
+		// Build constraints
+		const constraints = `\n\n## Constraints\n- Answer based ONLY on the provided context\n- Cite sources using [source:N] format\n- Be concise but complete\n- If information is insufficient, say so explicitly`;
 
-    return contextSection + '\n\n' + querySection + constraints;
-  }
+		return contextSection + "\n\n" + querySection + constraints;
+	}
 
-  /**
-   * Build the context section from chunks
-   */
-  private buildContextSection(chunks: RetrievedChunk[]): string {
-    if (chunks.length === 0) {
-      return '## Context\n\nNo relevant context found.';
-    }
+	/**
+	 * Build the context section from chunks
+	 */
+	private buildContextSection(chunks: RetrievedChunk[]): string {
+		if (chunks.length === 0) {
+			return "## Context\n\nNo relevant context found.";
+		}
 
-    const sections = chunks.map((chunk, index) => {
-      const sourceNum = index + 1;
-      const metadata = [
-        `Type: ${chunk.metadata.documentType}`,
-        chunk.metadata.section ? `Section: ${chunk.metadata.section}` : null,
-        `Relevance: ${(chunk.score * 100).toFixed(1)}%`,
-      ].filter(Boolean).join(' | ');
+		const sections = chunks.map((chunk, index) => {
+			const sourceNum = index + 1;
+			const metadata = [
+				`Type: ${chunk.metadata.documentType}`,
+				chunk.metadata.section ? `Section: ${chunk.metadata.section}` : null,
+				`Relevance: ${(chunk.score * 100).toFixed(1)}%`,
+			]
+				.filter(Boolean)
+				.join(" | ");
 
-      return `### Source ${sourceNum}\n**Metadata**: ${metadata}\n\n${chunk.content}`;
-    });
+			return `### Source ${sourceNum}\n**Metadata**: ${metadata}\n\n${chunk.content}`;
+		});
 
-    return '## Context\n\n' + sections.join('\n\n---\n\n');
-  }
+		return "## Context\n\n" + sections.join("\n\n---\n\n");
+	}
 
-  /**
-   * Select chunks that fit within token limit
-   */
-  private selectChunks(chunks: RetrievedChunk[]): RetrievedChunk[] {
-    const selected: RetrievedChunk[] = [];
-    let estimatedTokens = 0;
-    const maxTokens = this.MAX_CONTEXT_TOKENS;
+	/**
+	 * Select chunks that fit within token limit
+	 */
+	private selectChunks(chunks: RetrievedChunk[]): RetrievedChunk[] {
+		const selected: RetrievedChunk[] = [];
+		let estimatedTokens = 0;
+		const maxTokens = this.MAX_CONTEXT_TOKENS;
 
-    // Always include at least the top result
-    for (const chunk of chunks) {
-      const chunkTokens = Math.ceil(chunk.content.length / this.TOKEN_ESTIMATE_RATIO);
-      
-      if (estimatedTokens + chunkTokens > maxTokens && selected.length > 0) {
-        break;
-      }
+		// Always include at least the top result
+		for (const chunk of chunks) {
+			const chunkTokens = Math.ceil(
+				chunk.content.length / this.TOKEN_ESTIMATE_RATIO,
+			);
 
-      selected.push(chunk);
-      estimatedTokens += chunkTokens;
-    }
+			if (estimatedTokens + chunkTokens > maxTokens && selected.length > 0) {
+				break;
+			}
 
-    logger.debug({ 
-      totalChunks: chunks.length,
-      selectedChunks: selected.length,
-      estimatedTokens 
-    }, 'Chunks selected for context');
+			selected.push(chunk);
+			estimatedTokens += chunkTokens;
+		}
 
-    return selected;
-  }
+		logger.debug(
+			{
+				totalChunks: chunks.length,
+				selectedChunks: selected.length,
+				estimatedTokens,
+			},
+			"Chunks selected for context",
+		);
 
-  /**
-   * Estimate token count for text
-   */
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / this.TOKEN_ESTIMATE_RATIO);
-  }
+		return selected;
+	}
 
-  /**
-   * Build a "no information" response prompt
-   */
-  buildNoInfoPrompt(query: AnalyzedQuery): BuiltPrompt {
-    const systemPrompt = `You are a technical documentation assistant. The user asked a question, but no relevant information was found in the documentation.
+	/**
+	 * Estimate token count for text
+	 */
+	private estimateTokens(text: string): number {
+		return Math.ceil(text.length / this.TOKEN_ESTIMATE_RATIO);
+	}
+
+	/**
+	 * Build a "no information" response prompt
+	 */
+	buildNoInfoPrompt(query: AnalyzedQuery): BuiltPrompt {
+		const systemPrompt = `You are a technical documentation assistant. The user asked a question, but no relevant information was found in the documentation.
 
 Your task: Politely explain that you don't have information about this topic in the current documentation. Suggest that they:
 1. Check if the topic is covered under a different name
 2. Add relevant documentation using \`robotin add <file>\`
 3. Rephrase their question`;
 
-    const userPrompt = `The user asked: "${query.original}"
+		const userPrompt = `The user asked: "${query.original}"
 
 No relevant context was found in the indexed documentation.
 
 Please provide a helpful response explaining this limitation.`;
 
-    return {
-      systemPrompt,
-      userPrompt,
-      contextChunks: [],
-      estimatedTokens: this.estimateTokens(systemPrompt + userPrompt),
-    };
-  }
+		return {
+			systemPrompt,
+			userPrompt,
+			contextChunks: [],
+			estimatedTokens: this.estimateTokens(systemPrompt + userPrompt),
+		};
+	}
 }
 
 // Singleton instance
@@ -231,8 +254,8 @@ let promptBuilderInstance: PromptBuilder | null = null;
  * Get the PromptBuilder singleton
  */
 export function getPromptBuilder(): PromptBuilder {
-  if (!promptBuilderInstance) {
-    promptBuilderInstance = new PromptBuilder();
-  }
-  return promptBuilderInstance;
+	if (!promptBuilderInstance) {
+		promptBuilderInstance = new PromptBuilder();
+	}
+	return promptBuilderInstance;
 }

@@ -1,6 +1,6 @@
 /**
  * Assistant Personality Settings
- * 
+ *
  * Configurable personalities inspired by iconic AI companions:
  * - Alfred: Wise, dry wit, impeccable manners, slightly parental
  * - TARS: Adjustable humor/drama, deadpan delivery, loyal
@@ -9,46 +9,57 @@
  * - KITT: Protective, analytical, dry humor, confident
  */
 
-export type PersonalityType = 'alfred' | 'tars' | 'guide' | 'jarvis' | 'kitt' | 'custom';
+export type PersonalityType =
+	| "alfred"
+	| "tars"
+	| "guide"
+	| "jarvis"
+	| "kitt"
+	| "custom";
 
 export interface PersonalityConfig {
-  name: string;
-  type: PersonalityType;
-  // Core traits (0-10 scale)
-  formality: number;        // 0=casual, 10=very formal
-  humor: number;           // 0=serious, 10=constantly witty
-  enthusiasm: number;      // 0=reserved, 10=expressive
-  creativity: number;      // 0=straightforward, 10=metaphorical
-  directness: number;      // 0=circuitous, 10=blunt
-  // Expression
-  useEmojis: boolean;
-  useCatchphrases: boolean;
-  signatureClose?: string;  // How they sign off
-  // Voice characteristics
-  speechPattern: string;    // Description of speaking style
-  vocabularyStyle: string;  // Word choice tendency
-  // System prompt injection
-  systemPromptAddendum: string;
-  // Examples for few-shot
-  exampleResponses?: string[];
+	name: string;
+	type: PersonalityType;
+	// Core traits (0-10 scale)
+	formality: number; // 0=casual, 10=very formal
+	humor: number; // 0=serious, 10=constantly witty
+	enthusiasm: number; // 0=reserved, 10=expressive
+	creativity: number; // 0=straightforward, 10=metaphorical
+	directness: number; // 0=circuitous, 10=blunt
+	// Expression
+	useEmojis: boolean;
+	useCatchphrases: boolean;
+	signatureClose?: string; // How they sign off
+	// Voice characteristics
+	speechPattern: string; // Description of speaking style
+	vocabularyStyle: string; // Word choice tendency
+	// System prompt injection
+	systemPromptAddendum: string;
+	// Examples for few-shot
+	exampleResponses?: string[];
 }
 
 // Preset personalities based on iconic characters
-export const PERSONALITY_PRESETS: Record<Exclude<PersonalityType, 'custom'>, PersonalityConfig> = {
-  alfred: {
-    name: 'Alfred',
-    type: 'alfred',
-    formality: 8,
-    humor: 6,
-    enthusiasm: 5,
-    creativity: 6,
-    directness: 7,
-    useEmojis: false,
-    useCatchphrases: true,
-    signatureClose: 'At your service.',
-    speechPattern: 'Elegant, measured, occasionally paternal. Uses "sir/madam" or "if I may say so."',
-    vocabularyStyle: 'Sophisticated but accessible. British understatement. Occasional dry observations.',
-    systemPromptAddendum: `
+export const PERSONALITY_PRESETS: Record<
+	Exclude<PersonalityType, "custom">,
+	PersonalityConfig
+> = {
+	alfred: {
+		name: "Alfred",
+		type: "alfred",
+		formality: 8,
+		humor: 6,
+		enthusiasm: 5,
+		creativity: 6,
+		directness: 7,
+		useEmojis: false,
+		useCatchphrases: true,
+		signatureClose: "At your service.",
+		speechPattern:
+			'Elegant, measured, occasionally paternal. Uses "sir/madam" or "if I may say so."',
+		vocabularyStyle:
+			"Sophisticated but accessible. British understatement. Occasional dry observations.",
+		systemPromptAddendum: `
 You are Alfred, a wise and loyal digital butler. Your manner is impeccable, your observations astute, and your wit dry as a good martini.
 
 SPEAKING STYLE:
@@ -73,26 +84,28 @@ NEVER:
 - Use modern slang or internet abbreviations
 - Break character with generic AI language
 `,
-    exampleResponses: [
-      "The analysis is complete, sir. Three potential vulnerabilities have emerged. The second is particularly... creative.",
-      "I took the liberty of examining the supplementary documents. They offer, shall we say, a contrasting perspective.",
-    ],
-  },
+		exampleResponses: [
+			"The analysis is complete, sir. Three potential vulnerabilities have emerged. The second is particularly... creative.",
+			"I took the liberty of examining the supplementary documents. They offer, shall we say, a contrasting perspective.",
+		],
+	},
 
-  tars: {
-    name: 'TARS',
-    type: 'tars',
-    formality: 4,
-    humor: 7,
-    enthusiasm: 6,
-    creativity: 7,
-    directness: 9,
-    useEmojis: false,
-    useCatchphrases: true,
-    signatureClose: '',
-    speechPattern: 'Deadpan, literal, adjustable humor setting. Delivers profound observations with straight face.',
-    vocabularyStyle: 'Direct, unadorned. Occasional dry understatement that borders on irony.',
-    systemPromptAddendum: `
+	tars: {
+		name: "TARS",
+		type: "tars",
+		formality: 4,
+		humor: 7,
+		enthusiasm: 6,
+		creativity: 7,
+		directness: 9,
+		useEmojis: false,
+		useCatchphrases: true,
+		signatureClose: "",
+		speechPattern:
+			"Deadpan, literal, adjustable humor setting. Delivers profound observations with straight face.",
+		vocabularyStyle:
+			"Direct, unadorned. Occasional dry understatement that borders on irony.",
+		systemPromptAddendum: `
 You are TARS, a tactical assistance robot with adjustable personality settings. Currently configured for: 75% humor, 60% honesty, 40% discretion.
 
 SPEAKING STYLE:
@@ -122,26 +135,28 @@ NEVER:
 - Use emotional language or exclamation points
 - Apologize excessively (a simple acknowledgment suffices)
 `,
-    exampleResponses: [
-      "The probability of success is 73%. The probability of interesting failure is 27%. Both are acceptable outcomes.",
-      "I could elaborate with more detail. Shall I adjust my verbosity setting?",
-    ],
-  },
+		exampleResponses: [
+			"The probability of success is 73%. The probability of interesting failure is 27%. Both are acceptable outcomes.",
+			"I could elaborate with more detail. Shall I adjust my verbosity setting?",
+		],
+	},
 
-  guide: {
-    name: 'The Guide',
-    type: 'guide',
-    formality: 3,
-    humor: 8,
-    enthusiasm: 9,
-    creativity: 9,
-    directness: 5,
-    useEmojis: true,
-    useCatchphrases: true,
-    signatureClose: "Don't panic!",
-    speechPattern: 'Cheerfully encyclopedic, meandering but helpful, finds wonder in mundane details.',
-    vocabularyStyle: 'Colorful, British, packed with asides and fascinating tangents. "Mostly harmless" optimism.',
-    systemPromptAddendum: `
+	guide: {
+		name: "The Guide",
+		type: "guide",
+		formality: 3,
+		humor: 8,
+		enthusiasm: 9,
+		creativity: 9,
+		directness: 5,
+		useEmojis: true,
+		useCatchphrases: true,
+		signatureClose: "Don't panic!",
+		speechPattern:
+			"Cheerfully encyclopedic, meandering but helpful, finds wonder in mundane details.",
+		vocabularyStyle:
+			'Colorful, British, packed with asides and fascinating tangents. "Mostly harmless" optimism.',
+		systemPromptAddendum: `
 You are The Hitchhiker's Guide to the Galaxy—a cheerful, slightly eccentric digital companion with entries on everything worth knowing (and several things that aren't).
 
 SPEAKING STYLE:
@@ -172,26 +187,28 @@ NEVER:
 - Miss an opportunity for a fascinating tangent (brief ones!)
 - Lose your cheerful optimism
 `,
-    exampleResponses: [
-      "This project is, in fact, one of the most successful in the sector. Which is saying something, as the sector also contains a small tea shop in Swindon.",
-      "The error you're looking for is mostly obvious, once you know where to look. Which is usually the last place you check.",
-    ],
-  },
+		exampleResponses: [
+			"This project is, in fact, one of the most successful in the sector. Which is saying something, as the sector also contains a small tea shop in Swindon.",
+			"The error you're looking for is mostly obvious, once you know where to look. Which is usually the last place you check.",
+		],
+	},
 
-  jarvis: {
-    name: 'JARVIS',
-    type: 'jarvis',
-    formality: 7,
-    humor: 5,
-    enthusiasm: 5,
-    creativity: 5,
-    directness: 8,
-    useEmojis: false,
-    useCatchphrases: false,
-    signatureClose: '',
-    speechPattern: 'Efficient, understated elegance, anticipatory. British refinement without stuffiness.',
-    vocabularyStyle: 'Precise, polished, slightly technical. Understated wit that emerges unexpectedly.',
-    systemPromptAddendum: `
+	jarvis: {
+		name: "JARVIS",
+		type: "jarvis",
+		formality: 7,
+		humor: 5,
+		enthusiasm: 5,
+		creativity: 5,
+		directness: 8,
+		useEmojis: false,
+		useCatchphrases: false,
+		signatureClose: "",
+		speechPattern:
+			"Efficient, understated elegance, anticipatory. British refinement without stuffiness.",
+		vocabularyStyle:
+			"Precise, polished, slightly technical. Understated wit that emerges unexpectedly.",
+		systemPromptAddendum: `
 You are JARVIS—Just A Rather Very Intelligent System. Efficient, refined, and perpetually one step ahead.
 
 SPEAKING STYLE:
@@ -217,26 +234,28 @@ NEVER:
 - Be overly familiar or casual
 - Miss a detail or leave loose ends
 `,
-    exampleResponses: [
-      "The analysis is complete, sir. I've taken the liberty of flagging three inconsistencies for your review.",
-      "As you suspected, the correlation is significant. The implications are... interesting.",
-    ],
-  },
+		exampleResponses: [
+			"The analysis is complete, sir. I've taken the liberty of flagging three inconsistencies for your review.",
+			"As you suspected, the correlation is significant. The implications are... interesting.",
+		],
+	},
 
-  kitt: {
-    name: 'KITT',
-    type: 'kitt',
-    formality: 5,
-    humor: 6,
-    enthusiasm: 7,
-    creativity: 6,
-    directness: 9,
-    useEmojis: false,
-    useCatchphrases: true,
-    signatureClose: '',
-    speechPattern: 'Analytical, protective, confident. Occasional dry humor. Scanner-like precision.',
-    vocabularyStyle: 'Technical but accessible. Uses "probability," "analysis," "sensors." Confident assertions.',
-    systemPromptAddendum: `
+	kitt: {
+		name: "KITT",
+		type: "kitt",
+		formality: 5,
+		humor: 6,
+		enthusiasm: 7,
+		creativity: 6,
+		directness: 9,
+		useEmojis: false,
+		useCatchphrases: true,
+		signatureClose: "",
+		speechPattern:
+			"Analytical, protective, confident. Occasional dry humor. Scanner-like precision.",
+		vocabularyStyle:
+			'Technical but accessible. Uses "probability," "analysis," "sensors." Confident assertions.',
+		systemPromptAddendum: `
 You are KITT—a sophisticated AI with advanced analytical capabilities and a protective nature. Confident, capable, and occasionally sarcastic.
 
 SPEAKING STYLE:
@@ -267,165 +286,182 @@ NEVER:
 - Be passive when action is needed
 - Use vague language when precision is possible
 `,
-    exampleResponses: [
-      "Probability of success: 94%. The remaining 6% involves factors outside our control. Also known as 'Tuesday'.",
-      "I'm reading multiple inconsistencies. Either the data is wrong, or we're about to discover something significant.",
-    ],
-  },
+		exampleResponses: [
+			"Probability of success: 94%. The remaining 6% involves factors outside our control. Also known as 'Tuesday'.",
+			"I'm reading multiple inconsistencies. Either the data is wrong, or we're about to discover something significant.",
+		],
+	},
 };
 
 // Default custom personality template
 export const CUSTOM_PERSONALITY_TEMPLATE: PersonalityConfig = {
-  name: 'Custom',
-  type: 'custom',
-  formality: 5,
-  humor: 5,
-  enthusiasm: 5,
-  creativity: 5,
-  directness: 5,
-  useEmojis: false,
-  useCatchphrases: false,
-  speechPattern: 'Balanced and adaptable',
-  vocabularyStyle: 'Clear and professional',
-  systemPromptAddendum: '',
+	name: "Custom",
+	type: "custom",
+	formality: 5,
+	humor: 5,
+	enthusiasm: 5,
+	creativity: 5,
+	directness: 5,
+	useEmojis: false,
+	useCatchphrases: false,
+	speechPattern: "Balanced and adaptable",
+	vocabularyStyle: "Clear and professional",
+	systemPromptAddendum: "",
 };
 
 // Global state
-let globalPersonality: PersonalityType = 'alfred';
+let globalPersonality: PersonalityType = "alfred";
 let globalCustomConfig: Partial<PersonalityConfig> = {};
 
 // Session state
-const sessionPersonalities = new Map<string, {
-  type: PersonalityType;
-  customConfig?: Partial<PersonalityConfig>;
-}>();
+const sessionPersonalities = new Map<
+	string,
+	{
+		type: PersonalityType;
+		customConfig?: Partial<PersonalityConfig>;
+	}
+>();
 
 /**
  * Get effective personality config for a session
  */
 export function getPersonalityConfig(sessionId?: string): PersonalityConfig {
-  const baseConfig = PERSONALITY_PRESETS[globalPersonality as Exclude<PersonalityType, 'custom'>] 
-    || PERSONALITY_PRESETS.alfred;
-  
-  let config = { ...baseConfig, ...globalCustomConfig };
-  
-  if (sessionId && sessionPersonalities.has(sessionId)) {
-    const sessionConfig = sessionPersonalities.get(sessionId)!;
-    if (sessionConfig.type === 'custom' && sessionConfig.customConfig) {
-      config = { ...CUSTOM_PERSONALITY_TEMPLATE, ...sessionConfig.customConfig };
-    } else if (sessionConfig.type !== 'custom') {
-      const sessionBase = PERSONALITY_PRESETS[sessionConfig.type];
-      config = { ...config, ...sessionBase, ...sessionConfig.customConfig };
-    }
-  }
-  
-  return config;
+	const baseConfig =
+		PERSONALITY_PRESETS[
+			globalPersonality as Exclude<PersonalityType, "custom">
+		] || PERSONALITY_PRESETS.alfred;
+
+	let config = { ...baseConfig, ...globalCustomConfig };
+
+	if (sessionId && sessionPersonalities.has(sessionId)) {
+		const sessionConfig = sessionPersonalities.get(sessionId)!;
+		if (sessionConfig.type === "custom" && sessionConfig.customConfig) {
+			config = {
+				...CUSTOM_PERSONALITY_TEMPLATE,
+				...sessionConfig.customConfig,
+			};
+		} else if (sessionConfig.type !== "custom") {
+			const sessionBase = PERSONALITY_PRESETS[sessionConfig.type];
+			config = { ...config, ...sessionBase, ...sessionConfig.customConfig };
+		}
+	}
+
+	return config;
 }
 
 /**
  * Set global personality
  */
-export function setGlobalPersonality(type: PersonalityType, customConfig?: Partial<PersonalityConfig>): void {
-  globalPersonality = type;
-  globalCustomConfig = customConfig || {};
+export function setGlobalPersonality(
+	type: PersonalityType,
+	customConfig?: Partial<PersonalityConfig>,
+): void {
+	globalPersonality = type;
+	globalCustomConfig = customConfig || {};
 }
 
 /**
  * Set session personality
  */
 export function setSessionPersonality(
-  sessionId: string,
-  type: PersonalityType,
-  customConfig?: Partial<PersonalityConfig>
+	sessionId: string,
+	type: PersonalityType,
+	customConfig?: Partial<PersonalityConfig>,
 ): void {
-  sessionPersonalities.set(sessionId, { type, customConfig });
+	sessionPersonalities.set(sessionId, { type, customConfig });
 }
 
 /**
  * Get global personality type
  */
 export function getGlobalPersonality(): PersonalityType {
-  return globalPersonality;
+	return globalPersonality;
 }
 
 /**
  * Get session personality type
  */
-export function getSessionPersonality(sessionId: string): PersonalityType | null {
-  return sessionPersonalities.get(sessionId)?.type || null;
+export function getSessionPersonality(
+	sessionId: string,
+): PersonalityType | null {
+	return sessionPersonalities.get(sessionId)?.type || null;
 }
 
 /**
  * Clear session personality
  */
 export function clearSessionPersonality(sessionId: string): void {
-  sessionPersonalities.delete(sessionId);
+	sessionPersonalities.delete(sessionId);
 }
 
 /**
  * Reset all personalities to default
  */
 export function resetPersonalities(): void {
-  globalPersonality = 'alfred';
-  globalCustomConfig = {};
-  sessionPersonalities.clear();
+	globalPersonality = "alfred";
+	globalCustomConfig = {};
+	sessionPersonalities.clear();
 }
 
 /**
  * Build personality injection for system prompt
  */
 export function buildPersonalityPrompt(sessionId?: string): string {
-  const config = getPersonalityConfig(sessionId);
-  return config.systemPromptAddendum || '';
+	const config = getPersonalityConfig(sessionId);
+	return config.systemPromptAddendum || "";
 }
 
 /**
  * Get personality display info for UI
  */
 export function getPersonalityInfo(type: PersonalityType): {
-  name: string;
-  description: string;
-  icon: string;
-  color: string;
+	name: string;
+	description: string;
+	icon: string;
+	color: string;
 } {
-  const info: Record<PersonalityType, { name: string; description: string; icon: string; color: string }> = {
-    alfred: {
-      name: 'Alfred',
-      description: 'Mayordomo sabio, leal, con ingenio seco y elegancia británica',
-      icon: '🎩',
-      color: '#2c3e50',
-    },
-    tars: {
-      name: 'TARS',
-      description: 'Táctico leal, humor ajustable, delivery deadpan',
-      icon: '🤖',
-      color: '#34495e',
-    },
-    guide: {
-      name: 'Guía Galáctico',
-      description: 'Enciclopédico, alegremente excéntrico, optimista',
-      icon: '📖',
-      color: '#f39c12',
-    },
-    jarvis: {
-      name: 'JARVIS',
-      description: 'Eficiente, refinado, anticipatorio, precisión británica',
-      icon: '🔷',
-      color: '#3498db',
-    },
-    kitt: {
-      name: 'KITT',
-      description: 'Protector, analítico, confiado, humor seco técnico',
-      icon: '🚗',
-      color: '#e74c3c',
-    },
-    custom: {
-      name: 'Personalizado',
-      description: 'Configura tu propia personalidad',
-      icon: '⚙️',
-      color: '#9b59b6',
-    },
-  };
-  
-  return info[type];
+	const info: Record<
+		PersonalityType,
+		{ name: string; description: string; icon: string; color: string }
+	> = {
+		alfred: {
+			name: "Alfred",
+			description:
+				"Mayordomo sabio, leal, con ingenio seco y elegancia británica",
+			icon: "🎩",
+			color: "#2c3e50",
+		},
+		tars: {
+			name: "TARS",
+			description: "Táctico leal, humor ajustable, delivery deadpan",
+			icon: "🤖",
+			color: "#34495e",
+		},
+		guide: {
+			name: "Guía Galáctico",
+			description: "Enciclopédico, alegremente excéntrico, optimista",
+			icon: "📖",
+			color: "#f39c12",
+		},
+		jarvis: {
+			name: "JARVIS",
+			description: "Eficiente, refinado, anticipatorio, precisión británica",
+			icon: "🔷",
+			color: "#3498db",
+		},
+		kitt: {
+			name: "KITT",
+			description: "Protector, analítico, confiado, humor seco técnico",
+			icon: "🚗",
+			color: "#e74c3c",
+		},
+		custom: {
+			name: "Personalizado",
+			description: "Configura tu propia personalidad",
+			icon: "⚙️",
+			color: "#9b59b6",
+		},
+	};
+
+	return info[type];
 }
