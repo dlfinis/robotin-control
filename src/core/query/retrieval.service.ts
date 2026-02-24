@@ -1,11 +1,7 @@
 import type { DocumentType, ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { getEmbedderService } from "../embedder/embedder.service";
-import {
-	type SearchOptions,
-	type SearchResult,
-	getVectorStore,
-} from "../storage/vector.store";
+import { type SearchOptions, type SearchResult, getVectorStore } from "../storage/vector.store";
 import type { AnalyzedQuery } from "./query-analyzer";
 
 const logger = getLogger().child({ module: "RetrievalService" });
@@ -117,10 +113,7 @@ export class RetrievalService {
 
 			return chunks;
 		} catch (error) {
-			logger.error(
-				{ error, query: analyzedQuery.normalized },
-				"Retrieval failed",
-			);
+			logger.error({ error, query: analyzedQuery.normalized }, "Retrieval failed");
 			throw error;
 		}
 	}
@@ -151,16 +144,10 @@ export class RetrievalService {
 		score *= 1 + result.metadata.weight * 0.2;
 
 		// Boost by intent match
-		if (
-			query.intent === "api_reference" &&
-			result.metadata.documentType === "openapi"
-		) {
+		if (query.intent === "api_reference" && result.metadata.documentType === "openapi") {
 			score *= 1.1;
 		}
-		if (
-			query.intent === "architecture" &&
-			result.metadata.documentType === "plantuml"
-		) {
+		if (query.intent === "architecture" && result.metadata.documentType === "plantuml") {
 			score *= 1.1;
 		}
 
@@ -170,10 +157,7 @@ export class RetrievalService {
 	/**
 	 * Rerank results based on query intent and quality signals
 	 */
-	private rerank(
-		chunks: RetrievedChunk[],
-		query: AnalyzedQuery,
-	): RetrievedChunk[] {
+	private rerank(chunks: RetrievedChunk[], query: AnalyzedQuery): RetrievedChunk[] {
 		// Sort by combined score
 		const sorted = [...chunks].sort((a, b) => b.score - a.score);
 
@@ -209,10 +193,7 @@ export class RetrievalService {
 			}
 		}
 
-		logger.debug(
-			{ duplicatesFound: duplicates.length },
-			"Deduplication completed",
-		);
+		logger.debug({ duplicatesFound: duplicates.length }, "Deduplication completed");
 
 		return Array.from(seen.values());
 	}
@@ -222,11 +203,7 @@ export class RetrievalService {
 	 */
 	private createFingerprint(content: string): string {
 		// Normalize: lowercase, remove extra whitespace, take first 100 chars
-		const normalized = content
-			.toLowerCase()
-			.replace(/\s+/g, " ")
-			.trim()
-			.slice(0, 100);
+		const normalized = content.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 100);
 
 		// Simple hash
 		let hash = 0;
@@ -249,10 +226,7 @@ export class RetrievalService {
 	): Promise<RetrievedChunk[]> {
 		// This would require additional metadata storage
 		// For now, return empty array as placeholder
-		logger.debug(
-			{ chunkId, documentId },
-			"Related chunks requested (not implemented)",
-		);
+		logger.debug({ chunkId, documentId }, "Related chunks requested (not implemented)");
 		return [];
 	}
 }

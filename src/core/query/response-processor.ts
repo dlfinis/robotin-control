@@ -60,11 +60,7 @@ export class ResponseProcessor {
 		const citations = this.extractCitations(content, contextChunks);
 
 		// Determine confidence level
-		const confidence = this.determineConfidence(
-			content,
-			citations,
-			contextChunks,
-		);
+		const confidence = this.determineConfidence(content, citations, contextChunks);
 
 		// Check if response is grounded in sources
 		const isGrounded = this.checkGrounding(content, citations);
@@ -100,14 +96,12 @@ export class ResponseProcessor {
 	/**
 	 * Extract citations in [source:N] format
 	 */
-	private extractCitations(
-		content: string,
-		chunks: RetrievedChunk[],
-	): SourceCitation[] {
+	private extractCitations(content: string, chunks: RetrievedChunk[]): SourceCitation[] {
 		const citationRegex = /\[source:(\d+)\]/g;
 		const citedNumbers = new Set<number>();
-		let match;
+		let match: RegExpExecArray | null = null;
 
+		// biome-ignore lint/suspicious/noAssignInExpressions: Required for regex exec loop
 		while ((match = citationRegex.exec(content)) !== null) {
 			citedNumbers.add(Number.parseInt(match[1], 10));
 		}
@@ -121,9 +115,7 @@ export class ResponseProcessor {
 					number: num,
 					chunkId: chunk.chunkId,
 					documentId: chunk.documentId,
-					content:
-						chunk.content.slice(0, 200) +
-						(chunk.content.length > 200 ? "..." : ""),
+					content: chunk.content.slice(0, 200) + (chunk.content.length > 200 ? "..." : ""),
 					relevance: chunk.score,
 				});
 			}
@@ -156,8 +148,7 @@ export class ResponseProcessor {
 		if (citations.length > 0) score += 0.3;
 
 		// Citations are from high-relevance chunks
-		const avgRelevance =
-			citations.reduce((sum, c) => sum + c.relevance, 0) / citations.length;
+		const avgRelevance = citations.reduce((sum, c) => sum + c.relevance, 0) / citations.length;
 		if (avgRelevance > 0.8) score += 0.3;
 		else if (avgRelevance > 0.6) score += 0.2;
 
@@ -177,9 +168,7 @@ export class ResponseProcessor {
 			"ambiguous",
 			"appears to",
 		];
-		const hasUncertainty = uncertaintyMarkers.some((m) =>
-			content.toLowerCase().includes(m),
-		);
+		const hasUncertainty = uncertaintyMarkers.some((m) => content.toLowerCase().includes(m));
 		if (!hasUncertainty) score += 0.2;
 
 		// Map score to confidence level
@@ -192,10 +181,7 @@ export class ResponseProcessor {
 	/**
 	 * Check if response is grounded in provided sources
 	 */
-	private checkGrounding(
-		content: string,
-		citations: SourceCitation[],
-	): boolean {
+	private checkGrounding(content: string, citations: SourceCitation[]): boolean {
 		// Must have at least one citation
 		if (citations.length === 0) return false;
 
@@ -259,11 +245,8 @@ export class ResponseProcessor {
 			lines.push("─".repeat(60));
 			lines.push("📚 Sources:");
 			for (const source of response.sources) {
-				const confidence =
-					source.relevance > 0.8 ? "🟢" : source.relevance > 0.6 ? "🟡" : "🔴";
-				lines.push(
-					`  ${confidence} [${source.number}] ${source.content.slice(0, 80)}...`,
-				);
+				const confidence = source.relevance > 0.8 ? "🟢" : source.relevance > 0.6 ? "🟡" : "🔴";
+				lines.push(`  ${confidence} [${source.number}] ${source.content.slice(0, 80)}...`);
 			}
 			lines.push("");
 		}

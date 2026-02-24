@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 import { DEFAULT_PROJECT_CONFIG, type Project } from "@/models/types";
 import { Hono } from "hono";
 import {

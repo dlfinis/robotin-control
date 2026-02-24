@@ -67,10 +67,7 @@ export class PromptBuilder {
 	/**
 	 * Build the system prompt with strict anti-hallucination instructions
 	 */
-	private buildSystemPrompt(
-		intent: QueryIntent,
-		format: ResponseFormat,
-	): string {
+	private buildSystemPrompt(intent: QueryIntent, format: ResponseFormat): string {
 		const baseInstructions = `You are a technical documentation assistant. Your responses must be:
 
 1. **GROUNDED IN FACTS**: Only use information from the provided context. Do not use external knowledge.
@@ -106,9 +103,7 @@ Use markdown formatting:
 
 		const intentSpecific = this.getIntentSpecificInstructions(intent);
 
-		return (
-			baseInstructions + antiHallucination + formatInstructions + intentSpecific
-		);
+		return baseInstructions + antiHallucination + formatInstructions + intentSpecific;
 	}
 
 	/**
@@ -151,9 +146,10 @@ Use markdown formatting:
 		const querySection = `## Question\n\n${query.original}`;
 
 		// Build constraints
-		const constraints = `\n\n## Constraints\n- Answer based ONLY on the provided context\n- Cite sources using [source:N] format\n- Be concise but complete\n- If information is insufficient, say so explicitly`;
+		const constraints =
+			"\n\n## Constraints\n- Answer based ONLY on the provided context\n- Cite sources using [source:N] format\n- Be concise but complete\n- If information is insufficient, say so explicitly";
 
-		return contextSection + "\n\n" + querySection + constraints;
+		return `${contextSection}\n\n${querySection}${constraints}`;
 	}
 
 	/**
@@ -177,7 +173,7 @@ Use markdown formatting:
 			return `### Source ${sourceNum}\n**Metadata**: ${metadata}\n\n${chunk.content}`;
 		});
 
-		return "## Context\n\n" + sections.join("\n\n---\n\n");
+		return `## Context\n\n${sections.join("\n\n---\n\n")}`;
 	}
 
 	/**
@@ -190,9 +186,7 @@ Use markdown formatting:
 
 		// Always include at least the top result
 		for (const chunk of chunks) {
-			const chunkTokens = Math.ceil(
-				chunk.content.length / this.TOKEN_ESTIMATE_RATIO,
-			);
+			const chunkTokens = Math.ceil(chunk.content.length / this.TOKEN_ESTIMATE_RATIO);
 
 			if (estimatedTokens + chunkTokens > maxTokens && selected.length > 0) {
 				break;

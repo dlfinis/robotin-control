@@ -16,9 +16,7 @@ const configSchema = z.object({
 	databasePath: z.string().default("./data/robotin.db"),
 
 	// Logging
-	logLevel: z
-		.enum(["trace", "debug", "info", "warn", "error", "fatal"])
-		.default("info"),
+	logLevel: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
 
 	// LM Studio (local LLM)
 	lmStudioHost: z.string().default("http://localhost:1234"),
@@ -86,9 +84,7 @@ function loadConfig(): Config {
 		apiPort: env.API_PORT ? Number.parseInt(env.API_PORT, 10) : undefined,
 		apiHost: env.API_HOST,
 		chunkSize: env.CHUNK_SIZE ? Number.parseInt(env.CHUNK_SIZE, 10) : undefined,
-		chunkOverlap: env.CHUNK_OVERLAP
-			? Number.parseInt(env.CHUNK_OVERLAP, 10)
-			: undefined,
+		chunkOverlap: env.CHUNK_OVERLAP ? Number.parseInt(env.CHUNK_OVERLAP, 10) : undefined,
 	});
 }
 

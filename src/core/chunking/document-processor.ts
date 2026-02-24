@@ -61,14 +61,9 @@ export class DocumentProcessor {
 				// Reconstruct structured text from elements
 				textContent = this.parser.reconstructDocument(elements);
 
-				console.log(
-					`[DocumentProcessor] Unstructured parsed ${elements.length} elements`,
-				);
+				console.log(`[DocumentProcessor] Unstructured parsed ${elements.length} elements`);
 			} catch (error) {
-				console.warn(
-					"[DocumentProcessor] Unstructured failed, using raw content:",
-					error,
-				);
+				console.warn("[DocumentProcessor] Unstructured failed, using raw content:", error);
 				textContent = content.toString("utf-8");
 			}
 		} else if (Buffer.isBuffer(content)) {
@@ -78,12 +73,7 @@ export class DocumentProcessor {
 		}
 
 		// Step 2: Chunk with LlamaIndex
-		const chunks = await this.chunker.chunkContent(
-			textContent,
-			docId,
-			docName,
-			fileType,
-		);
+		const chunks = await this.chunker.chunkContent(textContent, docId, docName, fileType);
 
 		// Step 3: Calculate metadata
 		const totalChars = chunks.reduce((sum, c) => sum + c.content.length, 0);
@@ -157,11 +147,9 @@ export class DocumentProcessor {
 		const grouped = this.parser.groupByType(elements);
 
 		return {
-			headers:
-				(grouped["header"] || []).length + (grouped["title"] || []).length,
-			paragraphs:
-				(grouped["paragraph"] || []).length + (grouped["text"] || []).length,
-			tables: (grouped["table"] || []).length,
+			headers: (grouped.header || []).length + (grouped.title || []).length,
+			paragraphs: (grouped.paragraph || []).length + (grouped.text || []).length,
+			tables: (grouped.table || []).length,
 		};
 	}
 }
@@ -169,9 +157,7 @@ export class DocumentProcessor {
 // Singleton instance
 let processorInstance: DocumentProcessor | null = null;
 
-export function getDocumentProcessor(
-	options?: ProcessingOptions,
-): DocumentProcessor {
+export function getDocumentProcessor(options?: ProcessingOptions): DocumentProcessor {
 	if (!processorInstance) {
 		processorInstance = new DocumentProcessor(options);
 	}

@@ -30,7 +30,7 @@ cleanup_ports() {
     lsof -ti:3456 | xargs kill -9 2>/dev/null
     lsof -ti:5173 | xargs kill -9 2>/dev/null
     lsof -ti:5174 | xargs kill -9 2>/dev/null
-    pkill -f "bun.*src/app/enhanced-app" 2>/dev/null
+    pkill -f "bun.*src/main" 2>/dev/null
     pkill -f "bun.*vite" 2>/dev/null
     
     echo -e "${GREEN}Ports cleaned${NC}"
@@ -41,7 +41,7 @@ trap cleanup_ports INT TERM
 cleanup_ports
 
 echo -e "${BLUE}Step 1: Starting Backend Server...${NC}"
-bun run src/app/enhanced-app.ts > /tmp/roborag.log 2>&1 &
+bun run src/main.ts > /tmp/roborag.log 2>&1 &
 BACKEND_PID=$!
 echo -e "${GREEN}Backend started on http://localhost:3456${NC}"
 echo "Logs: tail -f /tmp/roborag.log"

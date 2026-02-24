@@ -6,8 +6,8 @@
  */
 
 import type { Database } from "bun:sqlite";
-import type { Source } from "@/app/enhanced-app";
 import { getDatabase } from "@/core/storage/metadata.store";
+import type { Source } from "@/models/types";
 
 export interface ChatSession {
 	id: string;
@@ -123,17 +123,17 @@ export class SessionRepository {
 	 * Update session name
 	 */
 	updateSessionName(id: string, name: string): void {
-		this.db.run(
-			`UPDATE chat_sessions SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-			[name, id],
-		);
+		this.db.run("UPDATE chat_sessions SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [
+			name,
+			id,
+		]);
 	}
 
 	/**
 	 * Delete a session (cascades to messages via FK)
 	 */
 	deleteSession(id: string): boolean {
-		const result = this.db.run(`DELETE FROM chat_sessions WHERE id = ?`, [id]);
+		const result = this.db.run("DELETE FROM chat_sessions WHERE id = ?", [id]);
 		return result.changes > 0;
 	}
 

@@ -65,7 +65,7 @@ robotin-control/
 
 ## Cómo funciona
 
-1. **Bun** ejecuta `src/app/index.ts`
+1. **Bun** ejecuta `src/main.ts`
 2. Este archivo:
    - Inicializa los servicios del core (storage, query, etc.)
    - Expone la API globalmente como `window.roboregApi`

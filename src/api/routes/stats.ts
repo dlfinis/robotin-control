@@ -5,9 +5,7 @@ export const statsRouter = new Hono()
 	// Get system-wide stats
 	.get("/", async (c) => {
 		const projects = await getProjects();
-		const allDocs = await Promise.all(
-			projects.map((p) => getDocumentsByProject(p.id)),
-		);
+		const allDocs = await Promise.all(projects.map((p) => getDocumentsByProject(p.id)));
 		const documents = allDocs.flat();
 
 		const stats = {

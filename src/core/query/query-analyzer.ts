@@ -198,10 +198,7 @@ export class QueryAnalyzer {
 	/**
 	 * Infer which document types are most relevant
 	 */
-	private inferDocumentTypes(
-		intent: QueryIntent,
-		query: string,
-	): DocumentType[] {
+	private inferDocumentTypes(intent: QueryIntent, query: string): DocumentType[] {
 		const typeMap: Record<string, DocumentType[]> = {
 			api_reference: ["openapi", "txt"],
 			architecture: ["plantuml", "txt"],

@@ -11,7 +11,7 @@ export class PlantUMLParser implements DocumentParser {
 	 */
 	canParse(input: Buffer | string, fileName?: string): boolean {
 		// Check file extension
-		if (fileName && fileName.toLowerCase().endsWith(".puml")) {
+		if (fileName?.toLowerCase().endsWith(".puml")) {
 			return true;
 		}
 
@@ -120,7 +120,7 @@ export class PlantUMLParser implements DocumentParser {
 
 			for (const pattern of patterns) {
 				const match = trimmed.match(pattern);
-				if (match && match[1]) {
+				if (match?.[1]) {
 					const name = match[1].trim().replace(/"/g, "");
 					if (name && !components.includes(name)) {
 						components.push(name);
@@ -147,8 +147,7 @@ export class PlantUMLParser implements DocumentParser {
 		// Relationship patterns
 		const relationPatterns = [
 			{
-				pattern:
-					/(\w+)\s*(--?>\s*[*o]?\s*|--\s*|<\.\.|\.\.>\s*|--\*\s*|--o\s*)+(\w+)/,
+				pattern: /(\w+)\s*(--?>\s*[*o]?\s*|--\s*|<\.\.|\.\.>\s*|--\*\s*|--o\s*)+(\w+)/,
 				type: "association",
 			},
 			{
@@ -171,7 +170,7 @@ export class PlantUMLParser implements DocumentParser {
 
 			for (const { pattern, type } of relationPatterns) {
 				const match = trimmed.match(pattern);
-				if (match && match[1] && match[2]) {
+				if (match?.[1] && match[2]) {
 					relations.push({
 						from: match[1].trim(),
 						to: match[2].trim(),
@@ -216,9 +215,7 @@ export class PlantUMLParser implements DocumentParser {
 
 		// Add diagram type
 		const diagramType = this.detectDiagramType(content);
-		lines.push(
-			`# ${diagramType.charAt(0).toUpperCase() + diagramType.slice(1)} Diagram`,
-		);
+		lines.push(`# ${diagramType.charAt(0).toUpperCase() + diagramType.slice(1)} Diagram`);
 		lines.push("");
 
 		// Add components section

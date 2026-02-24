@@ -1,9 +1,6 @@
 import { getConfig } from "../../config";
 import { getLogger } from "../../utils/logger";
-import {
-	type ReasoningAnalysis,
-	getReasoningDetector,
-} from "./reasoning-detector";
+import { type ReasoningAnalysis, getReasoningDetector } from "./reasoning-detector";
 
 const logger = getLogger().child({ module: "LLMService" });
 
@@ -77,10 +74,7 @@ class LMStudioProvider implements LLMProvider {
 		this.defaultModel = model;
 	}
 
-	async chat(
-		messages: Message[],
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {
 		const opts = {
 			temperature: 0,
 			maxTokens: 1024,
@@ -147,10 +141,7 @@ class OpenAIProvider implements LLMProvider {
 		this.defaultModel = model;
 	}
 
-	async chat(
-		messages: Message[],
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {
 		const opts = {
 			temperature: 0,
 			maxTokens: 1024,
@@ -235,15 +226,11 @@ export class LLMService {
 		if (this.isInitialized) return;
 
 		// 1. LM Studio (local)
-		this.providers.push(
-			new LMStudioProvider(this.config.lmStudioHost, this.config.lmStudioModel),
-		);
+		this.providers.push(new LMStudioProvider(this.config.lmStudioHost, this.config.lmStudioModel));
 
 		// 2. DeepSeek (if API key configured)
 		if (this.config.deepseekApiKey) {
-			const { DeepSeekProvider } = await import(
-				"./providers/deepseek.provider"
-			);
+			const { DeepSeekProvider } = await import("./providers/deepseek.provider");
 			this.providers.push(new DeepSeekProvider(this.config.deepseekApiKey));
 
 			// DeepSeek thinking model (R1)
@@ -267,19 +254,12 @@ export class LLMService {
 		// 4. Mistral (if API key configured)
 		if (this.config.mistralApiKey) {
 			const { MistralProvider } = await import("./providers/mistral.provider");
-			this.providers.push(
-				new MistralProvider(
-					this.config.mistralApiKey,
-					this.config.mistralModel,
-				),
-			);
+			this.providers.push(new MistralProvider(this.config.mistralApiKey, this.config.mistralModel));
 		}
 
 		// 5. OpenAI (if API key configured)
 		if (this.config.openaiApiKey) {
-			this.providers.push(
-				new OpenAIProvider(this.config.openaiApiKey, this.config.openaiModel),
-			);
+			this.providers.push(new OpenAIProvider(this.config.openaiApiKey, this.config.openaiModel));
 		}
 
 		this.isInitialized = true;
@@ -296,10 +276,7 @@ export class LLMService {
 	/**
 	 * Send chat request with automatic fallback
 	 */
-	async chat(
-		messages: Message[],
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {
 		await this.initialize();
 
 		const errors: Array<{ provider: string; error: string }> = [];
@@ -309,10 +286,7 @@ export class LLMService {
 				// Check if provider is available
 				const available = await provider.isAvailable();
 				if (!available) {
-					logger.debug(
-						{ provider: provider.name },
-						"Provider not available, skipping",
-					);
+					logger.debug({ provider: provider.name }, "Provider not available, skipping");
 					continue;
 				}
 
@@ -331,12 +305,8 @@ export class LLMService {
 
 				return response;
 			} catch (error) {
-				const errorMessage =
-					error instanceof Error ? error.message : String(error);
-				logger.warn(
-					{ provider: provider.name, error: errorMessage },
-					"Provider failed",
-				);
+				const errorMessage = error instanceof Error ? error.message : String(error);
+				logger.warn({ provider: provider.name, error: errorMessage }, "Provider failed");
 				errors.push({ provider: provider.name, error: errorMessage });
 			}
 		}
@@ -350,10 +320,7 @@ export class LLMService {
 	/**
 	 * Generate a single response from a prompt (convenience method)
 	 */
-	async generate(
-		prompt: string,
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async generate(prompt: string, options: LLMOptions = {}): Promise<LLMResponse> {
 		return this.chat([{ role: "user", content: prompt }], options);
 	}
 
@@ -380,10 +347,8 @@ export class LLMService {
 				useThinking = true;
 				break;
 			case "auto":
-				useThinking =
-					analysis.needsThinking && this.thinkingProviders.length > 0;
+				useThinking = analysis.needsThinking && this.thinkingProviders.length > 0;
 				break;
-			case "standard":
 			default:
 				useThinking = false;
 		}
@@ -398,9 +363,7 @@ export class LLMService {
 			"Reasoning decision",
 		);
 
-		const providersToTry = useThinking
-			? this.thinkingProviders
-			: this.providers;
+		const providersToTry = useThinking ? this.thinkingProviders : this.providers;
 
 		// If no thinking providers available but we wanted thinking, fall back to standard
 		if (useThinking && providersToTry.length === 0) {
@@ -410,35 +373,23 @@ export class LLMService {
 
 		const errors: Array<{ provider: string; error: string }> = [];
 
-		for (const provider of providersToTry.length > 0
-			? providersToTry
-			: this.providers) {
+		for (const provider of providersToTry.length > 0 ? providersToTry : this.providers) {
 			try {
 				const available = await provider.isAvailable();
 				if (!available) {
-					logger.debug(
-						{ provider: provider.name },
-						"Provider not available, skipping",
-					);
+					logger.debug({ provider: provider.name }, "Provider not available, skipping");
 					continue;
 				}
 
 				// For thinking models, we might want to extract reasoning
-				const response = await provider.chat(
-					[{ role: "user", content: prompt }],
-					options,
-				);
+				const response = await provider.chat([{ role: "user", content: prompt }], options);
 
 				// Check if response contains reasoning (some models return it in content)
 				if (useThinking && response.content.includes("<think>")) {
-					const thinkMatch = response.content.match(
-						/<think>([\s\S]*?)<\/think>/,
-					);
+					const thinkMatch = response.content.match(/<think>([\s\S]*?)<\/think>/);
 					if (thinkMatch) {
 						reasoningContent = thinkMatch[1].trim();
-						response.content = response.content
-							.replace(/<think>[\s\S]*?<\/think>/, "")
-							.trim();
+						response.content = response.content.replace(/<think>[\s\S]*?<\/think>/, "").trim();
 					}
 				}
 
@@ -460,15 +411,11 @@ export class LLMService {
 					usedThinkingModel: useThinking,
 				};
 			} catch (error) {
-				const errorMessage =
-					error instanceof Error ? error.message : String(error);
+				const errorMessage = error instanceof Error ? error.message : String(error);
 
 				// Check if error indicates model doesn't support thinking
 				if (useThinking && this.isThinkingNotSupportedError(errorMessage)) {
-					logger.warn(
-						{ provider: provider.name },
-						"Thinking not supported, trying next",
-					);
+					logger.warn({ provider: provider.name }, "Thinking not supported, trying next");
 					errors.push({
 						provider: provider.name,
 						error: "Thinking not supported",
@@ -476,10 +423,7 @@ export class LLMService {
 					continue;
 				}
 
-				logger.warn(
-					{ provider: provider.name, error: errorMessage },
-					"Provider failed",
-				);
+				logger.warn({ provider: provider.name, error: errorMessage }, "Provider failed");
 				errors.push({ provider: provider.name, error: errorMessage });
 			}
 		}
@@ -535,9 +479,7 @@ export class LLMService {
 	/**
 	 * Estimate cost for given tokens across all providers
 	 */
-	async estimateCosts(
-		tokens: number,
-	): Promise<Array<{ provider: string; cost: number }>> {
+	async estimateCosts(tokens: number): Promise<Array<{ provider: string; cost: number }>> {
 		await this.initialize();
 
 		return this.providers.map((p) => ({

@@ -3,10 +3,7 @@ import { getLogger } from "../../utils/logger";
 import { type LLMOptions, getLLMService } from "../llm/llm.service";
 import { type ResponseFormat, getPromptBuilder } from "./prompt-builder";
 import { type AnalyzedQuery, getQueryAnalyzer } from "./query-analyzer";
-import {
-	type ProcessedResponse,
-	getResponseProcessor,
-} from "./response-processor";
+import { type ProcessedResponse, getResponseProcessor } from "./response-processor";
 import { type RetrievedChunk, getRetrievalService } from "./retrieval.service";
 
 const logger = getLogger().child({ module: "QueryEngine" });
@@ -66,18 +63,12 @@ export class QueryEngine {
 	/**
 	 * Execute a query and return the result
 	 */
-	async query(
-		question: string,
-		options: QueryOptions = {},
-	): Promise<QueryResult> {
+	async query(question: string, options: QueryOptions = {}): Promise<QueryResult> {
 		const opts = { ...DEFAULT_QUERY_OPTIONS, ...options };
 		const startTime = Date.now();
 
 		try {
-			logger.info(
-				{ query: question, projectId: opts.projectId },
-				"Query started",
-			);
+			logger.info({ query: question, projectId: opts.projectId }, "Query started");
 
 			// Step 1: Analyze query
 			const analyzed = this.analyzer.analyze(question);
@@ -94,9 +85,7 @@ export class QueryEngine {
 			// Step 3: Check if we have any relevant information
 			if (chunks.length === 0) {
 				logger.warn({ query: question }, "No relevant chunks found");
-				const processed = this.responseProcessor.processNoInfoResponse(
-					Date.now() - startTime,
-				);
+				const processed = this.responseProcessor.processNoInfoResponse(Date.now() - startTime);
 
 				return {
 					success: true,
@@ -160,8 +149,7 @@ export class QueryEngine {
 				},
 			};
 		} catch (error) {
-			const errorMessage =
-				error instanceof Error ? error.message : "Unknown error";
+			const errorMessage = error instanceof Error ? error.message : "Unknown error";
 			logger.error({ error, query: question }, "Query failed");
 
 			return {
@@ -184,11 +172,7 @@ export class QueryEngine {
 	 * Quick search without LLM generation
 	 * Returns raw chunks for programmatic use
 	 */
-	async search(
-		question: string,
-		projectId?: ProjectId,
-		limit = 5,
-	): Promise<RetrievedChunk[]> {
+	async search(question: string, projectId?: ProjectId, limit = 5): Promise<RetrievedChunk[]> {
 		const analyzed = this.analyzer.analyze(question);
 		return this.retrieval.retrieve(analyzed, { projectId, limit });
 	}

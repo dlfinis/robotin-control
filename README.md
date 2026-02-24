@@ -100,9 +100,9 @@ Acceder a: **http://localhost:3456**
 ```
 robotin-control/
 ├── src/
-│   ├── app/                    # Entry point del monolito
-│   │   ├── enhanced-app.ts     # App principal con embeddings
-│   │   └── index.ts            # App con core completo
+│   ├── main.ts                 # Entry point del servidor
+│   ├── api/                    # API modular (Hono)
+│   ├── app/                    # Legacy (deprecated)
 │   ├── core/                   # Backend services
 │   │   ├── chunking/           # LlamaIndex chunking
 │   │   │   ├── llamaindex-chunker.ts
@@ -226,7 +226,7 @@ export interface Project {
   tags?: string[];
 }
 
-// 2. Actualizar backend (src/app/simple-app.ts)
+// 2. Actualizar backend (src/main.ts)
 async createProject(data: { name: string; tags?: string[] }) {
   const project = { /* ... */ tags: data.tags || [] };
   // ...

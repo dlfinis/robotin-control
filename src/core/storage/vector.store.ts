@@ -178,10 +178,7 @@ export class VectorStore {
 	/**
 	 * Search for similar vectors
 	 */
-	async search(
-		queryVector: Float32Array,
-		options: SearchOptions = {},
-	): Promise<SearchResult[]> {
+	async search(queryVector: Float32Array, options: SearchOptions = {}): Promise<SearchResult[]> {
 		await this.ensureInitialized();
 
 		if (!this.table) {
@@ -228,9 +225,7 @@ export class VectorStore {
 		}
 
 		if (opts.documentTypes && opts.documentTypes.length > 0) {
-			mapped = mapped.filter((r) =>
-				opts.documentTypes!.includes(r.metadata.documentType),
-			);
+			mapped = mapped.filter((r) => opts.documentTypes?.includes(r.metadata.documentType));
 		}
 
 		return mapped.filter((result) => result.relevance >= (opts.threshold || 0));

@@ -71,9 +71,7 @@ export const logsRouter = new Hono()
 		if (q) {
 			const lowerQ = q.toLowerCase();
 			results = results.filter(
-				(l) =>
-					l.message.toLowerCase().includes(lowerQ) ||
-					l.module.toLowerCase().includes(lowerQ),
+				(l) => l.message.toLowerCase().includes(lowerQ) || l.module.toLowerCase().includes(lowerQ),
 			);
 		}
 

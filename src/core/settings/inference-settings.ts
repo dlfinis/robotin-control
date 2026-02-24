@@ -97,9 +97,7 @@ export function setGlobalInferenceLevel(level: InferenceLevel): void {
 /**
  * Establecer settings globales personalizados
  */
-export function setGlobalInferenceSettings(
-	settings: Partial<InferenceSettings>,
-): void {
+export function setGlobalInferenceSettings(settings: Partial<InferenceSettings>): void {
 	globalCustomSettings = settings;
 }
 
@@ -117,9 +115,7 @@ export function setSessionInferenceLevel(
 /**
  * Obtener nivel de inferencia de una sesión
  */
-export function getSessionInferenceLevel(
-	sessionId: string,
-): InferenceLevel | null {
+export function getSessionInferenceLevel(sessionId: string): InferenceLevel | null {
 	return sessionInferenceSettings.get(sessionId)?.level || null;
 }
 

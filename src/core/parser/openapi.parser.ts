@@ -50,9 +50,7 @@ export class OpenAPIParser implements DocumentParser {
 		// Validate OpenAPI version
 		const version = this.extractVersion(spec);
 		if (!version) {
-			throw new Error(
-				"Invalid OpenAPI: missing version (openapi or swagger field)",
-			);
+			throw new Error("Invalid OpenAPI: missing version (openapi or swagger field)");
 		}
 
 		// Extract metadata
@@ -165,22 +163,12 @@ export class OpenAPIParser implements DocumentParser {
 		let schemaCount = 0;
 
 		// Count endpoints from paths
-		const paths = spec.paths as
-			| Record<string, Record<string, unknown>>
-			| undefined;
+		const paths = spec.paths as Record<string, Record<string, unknown>> | undefined;
 		if (paths && typeof paths === "object") {
 			for (const path of Object.values(paths)) {
 				if (typeof path === "object" && path !== null) {
 					// Count HTTP methods
-					const methods = [
-						"get",
-						"post",
-						"put",
-						"delete",
-						"patch",
-						"head",
-						"options",
-					];
+					const methods = ["get", "post", "put", "delete", "patch", "head", "options"];
 					for (const method of methods) {
 						if (method in path) {
 							endpointCount++;
@@ -230,9 +218,7 @@ export class OpenAPIParser implements DocumentParser {
 		}
 
 		// Add endpoints
-		const paths = spec.paths as
-			| Record<string, Record<string, unknown>>
-			| undefined;
+		const paths = spec.paths as Record<string, Record<string, unknown>> | undefined;
 		if (paths) {
 			lines.push("## Endpoints");
 			lines.push("");

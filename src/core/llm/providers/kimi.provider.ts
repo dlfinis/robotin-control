@@ -1,10 +1,5 @@
 import { getLogger } from "../../../utils/logger";
-import type {
-	LLMOptions,
-	LLMProvider,
-	LLMResponse,
-	Message,
-} from "../llm.service";
+import type { LLMOptions, LLMProvider, LLMResponse, Message } from "../llm.service";
 
 const logger = getLogger().child({ module: "KimiProvider" });
 
@@ -33,10 +28,7 @@ export class KimiProvider implements LLMProvider {
 		this.apiKey = apiKey;
 	}
 
-	async chat(
-		messages: Message[],
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {
 		const opts = {
 			temperature: 0,
 			maxTokens: 1024,

@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 import type { Chunk, Document, DocumentType, ProjectId } from "../models/types";
 import { chunkText, chunkTextWithCode, estimateTokens } from "../utils/chunk";
 import { hashString } from "../utils/hash";
@@ -71,10 +71,7 @@ export class IngestionService {
 			const existingDocs = this.storage.listDocuments(projectId);
 			const duplicate = existingDocs.find((d) => d.hash === hash);
 			if (duplicate) {
-				logger.warn(
-					{ fileName, duplicateId: duplicate.id },
-					"Duplicate document detected",
-				);
+				logger.warn({ fileName, duplicateId: duplicate.id }, "Duplicate document detected");
 				throw new Error(`Document already exists: ${duplicate.fileName}`);
 			}
 
@@ -87,9 +84,7 @@ export class IngestionService {
 				type,
 				fileName,
 				filePath: undefined,
-				fileSize: Buffer.isBuffer(content)
-					? content.length
-					: Buffer.byteLength(contentString),
+				fileSize: Buffer.isBuffer(content) ? content.length : Buffer.byteLength(contentString),
 				metadata: parsed.metadata,
 				status: "processing" as Document["status"],
 				chunkCount: 0,
@@ -101,41 +96,24 @@ export class IngestionService {
 			this.storage.createDocument(document);
 
 			// Step 4: Chunk the content
-			const chunks = this.createChunks(
-				parsed.content,
-				documentId,
-				projectId,
-				opts,
-			);
+			const chunks = this.createChunks(parsed.content, documentId, projectId, opts);
 
 			// Step 5: Generate embeddings
 			const embedder = await this.embedderPromise;
-			const embeddings = await embedder.embedChunks(
-				chunks,
-				documentId,
-				projectId,
-				type,
-			);
+			const embeddings = await embedder.embedChunks(chunks, documentId, projectId, type);
 
 			// Step 6: Store chunks and embeddings
 			await this.storage.createChunksWithEmbeddings(chunks, embeddings);
 
 			// Step 7: Update document status
-			const tokenCount = chunks.reduce(
-				(sum, c) => sum + estimateTokens(c.content),
-				0,
-			);
+			const tokenCount = chunks.reduce((sum, c) => sum + estimateTokens(c.content), 0);
 			const processingTimeMs = Date.now() - startTime;
 
-			this.storage.updateDocumentStatus(
-				documentId,
-				"indexed" as Document["status"],
-				{
-					chunkCount: chunks.length,
-					tokenCount,
-					processingTimeMs,
-				},
-			);
+			this.storage.updateDocumentStatus(documentId, "indexed" as Document["status"], {
+				chunkCount: chunks.length,
+				tokenCount,
+				processingTimeMs,
+			});
 
 			logger.info(
 				{ documentId, chunkCount: chunks.length, processingTimeMs },
@@ -162,8 +140,8 @@ export class IngestionService {
 		filePath: string,
 		options?: IngestOptions,
 	): Promise<IngestResult> {
-		const fs = await import("fs");
-		const path = await import("path");
+		const fs = await import("node:fs");
+		const path = await import("node:path");
 
 		const content = fs.readFileSync(filePath);
 		const fileName = path.basename(filePath);
@@ -229,8 +207,7 @@ export class IngestionService {
 			totalDocuments: documents.length,
 			totalChunks,
 			totalTokens,
-			averageProcessingTime:
-				documents.length > 0 ? totalProcessingTime / documents.length : 0,
+			averageProcessingTime: documents.length > 0 ? totalProcessingTime / documents.length : 0,
 		};
 	}
 }

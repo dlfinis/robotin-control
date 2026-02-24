@@ -41,10 +41,7 @@ export class StorageService {
 	 */
 	async createProject(project: Project): Promise<void> {
 		this.metadataStore.createProject(project);
-		logger.info(
-			{ projectId: project.id, name: project.name },
-			"Project created",
-		);
+		logger.info({ projectId: project.id, name: project.name }, "Project created");
 	}
 
 	/**
@@ -101,10 +98,7 @@ export class StorageService {
 	 */
 	createDocument(document: Document): void {
 		this.metadataStore.createDocument(document);
-		logger.debug(
-			{ documentId: document.id },
-			"Document created in metadata store",
-		);
+		logger.debug({ documentId: document.id }, "Document created in metadata store");
 	}
 
 	/**
@@ -176,10 +170,7 @@ export class StorageService {
 	/**
 	 * Create chunks with their embeddings in both stores
 	 */
-	async createChunksWithEmbeddings(
-		chunks: Chunk[],
-		embeddings: Embedding[],
-	): Promise<void> {
+	async createChunksWithEmbeddings(chunks: Chunk[], embeddings: Embedding[]): Promise<void> {
 		// Insert chunks in metadata store
 		this.metadataStore.transaction(() => {
 			for (const chunk of chunks) {

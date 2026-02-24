@@ -548,7 +548,7 @@ async function loadExampleProject() {
       data = JSON.parse(responseText);
     } catch (parseError) {
       console.error('Failed to parse response as JSON:', responseText.substring(0, 500));
-      throw new Error('Server returned invalid JSON. Check console for details.');
+      throw new Error('Server returned invalid JSON. Check console for details.', { cause: parseError });
     }
     
     projectId.value = data.project.id;

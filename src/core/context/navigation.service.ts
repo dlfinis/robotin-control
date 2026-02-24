@@ -56,20 +56,12 @@ export class NavigationService {
 		projectId: ProjectId,
 		options: NavigationOptions,
 	): Promise<NavigationResult> {
-		const level =
-			options.level === "auto"
-				? this.detectLevelFromQuery(query)
-				: options.level;
+		const level = options.level === "auto" ? this.detectLevelFromQuery(query) : options.level;
 
 		logger.debug({ query, level }, "Navigation started");
 
 		// Retrieve chunks based on level
-		const chunks = await this.retrieveForLevel(
-			query,
-			projectId,
-			level,
-			options.maxChunks,
-		);
+		const chunks = await this.retrieveForLevel(query, projectId, level, options.maxChunks);
 
 		// Build structured result
 		const result: NavigationResult = {
@@ -122,8 +114,7 @@ export class NavigationService {
 		maxChunks = 10,
 	): Promise<RetrievedChunk[]> {
 		// Adjust retrieval parameters based on level
-		const limit =
-			level === "macro" ? Math.min(maxChunks, 5) : Math.min(maxChunks, 15);
+		const limit = level === "macro" ? Math.min(maxChunks, 5) : Math.min(maxChunks, 15);
 		const threshold = level === "macro" ? 0.5 : 0.7; // Lower threshold for macro to get broader context
 
 		return this.retrieval.retrieveSimple(query, projectId, limit);
@@ -132,10 +123,7 @@ export class NavigationService {
 	/**
 	 * Generate overview text from chunks
 	 */
-	private generateOverview(
-		chunks: RetrievedChunk[],
-		level: NavigationLevel,
-	): string {
+	private generateOverview(chunks: RetrievedChunk[], level: NavigationLevel): string {
 		if (chunks.length === 0) {
 			return "No information found for this topic.";
 		}
@@ -143,23 +131,20 @@ export class NavigationService {
 		if (level === "macro") {
 			// For macro, create a high-level summary
 			const documentTypes = new Set(chunks.map((c) => c.metadata.documentType));
-			const sections = new Set(
-				chunks.map((c) => c.metadata.section).filter(Boolean),
-			);
+			const sections = new Set(chunks.map((c) => c.metadata.section).filter(Boolean));
 
 			return (
 				`Found information across ${chunks.length} sections from ${documentTypes.size} document types. ` +
 				`Key areas: ${Array.from(sections).slice(0, 5).join(", ")}${sections.size > 5 ? "..." : ""}.`
 			);
-		} else {
-			// For micro, be more specific about what was found
-			const topChunk = chunks[0];
-			return (
-				`Detailed information available from ${chunks.length} sources. ` +
-				`Most relevant: ${topChunk.metadata.section || "General"} ` +
-				`(${Math.round(topChunk.score * 100)}% match).`
-			);
 		}
+		// For micro, be more specific about what was found
+		const topChunk = chunks[0];
+		return (
+			`Detailed information available from ${chunks.length} sources. ` +
+			`Most relevant: ${topChunk.metadata.section || "General"} ` +
+			`(${Math.round(topChunk.score * 100)}% match).`
+		);
 	}
 
 	/**
@@ -192,10 +177,7 @@ export class NavigationService {
 
 			// Truncate based on level
 			const maxLength = level === "macro" ? 500 : 2000;
-			const truncated =
-				content.length > maxLength
-					? content.slice(0, maxLength) + "..."
-					: content;
+			const truncated = content.length > maxLength ? `${content.slice(0, maxLength)}...` : content;
 
 			sections.push({
 				title: title.charAt(0).toUpperCase() + title.slice(1),
@@ -219,8 +201,7 @@ export class NavigationService {
 
 		for (const chunk of chunks) {
 			// Extract potential topic words (capitalized phrases, technical terms)
-			const words =
-				chunk.content.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g) || [];
+			const words = chunk.content.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g) || [];
 			words.forEach((w) => {
 				if (w.length > 3 && w.length < 30) {
 					topics.add(w);
@@ -301,7 +282,7 @@ ${
 
 		// Related topics
 		if (result.relatedTopics.length > 0) {
-			lines.push("🔗 Related: " + result.relatedTopics.join(", "));
+			lines.push(`🔗 Related: ${result.relatedTopics.join(", ")}`);
 		}
 
 		// Sources

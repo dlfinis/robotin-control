@@ -44,9 +44,7 @@ export async function getProjectStats(id: string): Promise<{
 }
 
 // Documents
-export async function getDocumentsByProject(
-	projectId: string,
-): Promise<Document[]> {
+export async function getDocumentsByProject(projectId: string): Promise<Document[]> {
 	return storageService.listDocuments(projectId);
 }
 

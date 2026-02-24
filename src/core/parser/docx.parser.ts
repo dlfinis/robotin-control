@@ -24,10 +24,7 @@ export class DocxParser implements DocumentParser {
 				styleCount: 0, // Would need more complex parsing
 			};
 
-			logger.debug(
-				{ wordCount: metadata.wordCount },
-				"DOCX parsed successfully",
-			);
+			logger.debug({ wordCount: metadata.wordCount }, "DOCX parsed successfully");
 
 			return {
 				content: result.value,

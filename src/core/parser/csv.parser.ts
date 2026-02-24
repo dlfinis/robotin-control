@@ -95,10 +95,7 @@ export class CsvParser implements DocumentParser {
 			const lines = sample.split("\n").filter((l) => l.trim());
 			if (lines.length >= 2) {
 				const commaCount = lines[0].split(",").length;
-				return (
-					commaCount >= 2 &&
-					lines.every((l) => l.split(",").length === commaCount)
-				);
+				return commaCount >= 2 && lines.every((l) => l.split(",").length === commaCount);
 			}
 		}
 

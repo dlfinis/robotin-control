@@ -25,9 +25,7 @@ app.use(honoLogger());
 app.use(prettyJSON());
 
 // Health check
-app.get("/health", (c) =>
-	c.json({ status: "ok", timestamp: new Date().toISOString() }),
-);
+app.get("/health", (c) => c.json({ status: "ok", timestamp: new Date().toISOString() }));
 
 // API Routes
 app.route("/api/projects", projectsRouter);

@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 import { getIngestionService } from "@/core/ingestion.service";
 import type { Document, DocumentStatus } from "@/models/types";
 import { Hono } from "hono";

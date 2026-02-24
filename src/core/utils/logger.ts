@@ -27,7 +27,7 @@ function formatMessage(
 	context?: Record<string, any>,
 ): string {
 	const timestamp = new Date().toISOString();
-	const contextStr = context ? " " + JSON.stringify(context) : "";
+	const contextStr = context ? ` ${JSON.stringify(context)}` : "";
 	return `[${timestamp}] [${level}] [${component}] ${message}${contextStr}`;
 }
 
@@ -59,12 +59,7 @@ export const logger = {
 	/**
 	 * Log function entry/exit for tracing
 	 */
-	trace<T>(
-		component: string,
-		operation: string,
-		fn: () => T,
-		context?: Record<string, any>,
-	): T {
+	trace<T>(component: string, operation: string, fn: () => T, context?: Record<string, any>): T {
 		this.debug(component, `${operation} - START`, context);
 		const start = Date.now();
 		try {
@@ -117,14 +112,7 @@ export const logger = {
 export function sanitizeForLog(obj: any): any {
 	if (!obj || typeof obj !== "object") return obj;
 
-	const sensitiveKeys = [
-		"apiKey",
-		"api_key",
-		"password",
-		"token",
-		"secret",
-		"authorization",
-	];
+	const sensitiveKeys = ["apiKey", "api_key", "password", "token", "secret", "authorization"];
 	const sanitized: any = {};
 
 	for (const [key, value] of Object.entries(obj)) {

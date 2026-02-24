@@ -36,8 +36,7 @@ let localModel: any = null;
  * Get embedding configuration from environment or use defaults
  */
 export function getEmbeddingConfig(): EmbeddingConfig {
-	const provider =
-		(process.env.EMBEDDING_PROVIDER as EmbeddingProvider) || "local";
+	const provider = (process.env.EMBEDDING_PROVIDER as EmbeddingProvider) || "local";
 
 	switch (provider) {
 		case "openai":
@@ -54,7 +53,6 @@ export function getEmbeddingConfig(): EmbeddingConfig {
 				model: "mistral-embed",
 				dimensions: 1024,
 			};
-		case "local":
 		default:
 			return {
 				provider: "local",
@@ -67,10 +65,7 @@ export function getEmbeddingConfig(): EmbeddingConfig {
 /**
  * Generate embeddings for a single text
  */
-export async function generateEmbedding(
-	text: string,
-	config?: EmbeddingConfig,
-): Promise<number[]> {
+export async function generateEmbedding(text: string, config?: EmbeddingConfig): Promise<number[]> {
 	const cfg = config || getEmbeddingConfig();
 	const startTime = Date.now();
 
@@ -90,7 +85,6 @@ export async function generateEmbedding(
 			case "mistral":
 				result = await generateMistralEmbedding(text, cfg);
 				break;
-			case "local":
 			default:
 				result = await generateLocalEmbedding(text);
 				break;
@@ -141,19 +135,13 @@ export async function generateEmbeddings(
 		const batchStart = Date.now();
 
 		try {
-			const batchEmbeddings = await Promise.all(
-				batch.map((text) => generateEmbedding(text, cfg)),
-			);
+			const batchEmbeddings = await Promise.all(batch.map((text) => generateEmbedding(text, cfg)));
 			results.push(...batchEmbeddings);
 
-			logger.debug(
-				COMPONENT,
-				`Batch ${Math.floor(i / batchSize) + 1} completed`,
-				{
-					batchSize: batch.length,
-					duration: Date.now() - batchStart,
-				},
-			);
+			logger.debug(COMPONENT, `Batch ${Math.floor(i / batchSize) + 1} completed`, {
+				batchSize: batch.length,
+				duration: Date.now() - batchStart,
+			});
 		} catch (error) {
 			logger.error(COMPONENT, `Batch ${Math.floor(i / batchSize) + 1} failed`, {
 				error: error instanceof Error ? error.message : "Unknown",
@@ -187,13 +175,9 @@ async function generateLocalEmbedding(text: string): Promise<number[]> {
 			});
 			const loadStart = Date.now();
 
-			localModel = await pipeline(
-				"feature-extraction",
-				"Xenova/all-MiniLM-L6-v2",
-				{
-					quantized: true, // Use quantized model for faster inference
-				},
-			);
+			localModel = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
+				quantized: true, // Use quantized model for faster inference
+			});
 
 			logger.info(COMPONENT, "Local embedding model loaded", {
 				duration: Date.now() - loadStart,
@@ -221,10 +205,7 @@ async function generateLocalEmbedding(text: string): Promise<number[]> {
 /**
  * Generate embeddings using OpenAI API
  */
-async function generateOpenAIEmbedding(
-	text: string,
-	cfg: EmbeddingConfig,
-): Promise<number[]> {
+async function generateOpenAIEmbedding(text: string, cfg: EmbeddingConfig): Promise<number[]> {
 	if (!cfg.apiKey) {
 		throw new Error("OpenAI API key not configured");
 	}
@@ -243,9 +224,7 @@ async function generateOpenAIEmbedding(
 
 	if (!response.ok) {
 		const error = await response.json();
-		throw new Error(
-			`OpenAI API error: ${error.error?.message || response.statusText}`,
-		);
+		throw new Error(`OpenAI API error: ${error.error?.message || response.statusText}`);
 	}
 
 	const data = await response.json();
@@ -255,10 +234,7 @@ async function generateOpenAIEmbedding(
 /**
  * Generate embeddings using Mistral API
  */
-async function generateMistralEmbedding(
-	text: string,
-	cfg: EmbeddingConfig,
-): Promise<number[]> {
+async function generateMistralEmbedding(text: string, cfg: EmbeddingConfig): Promise<number[]> {
 	if (!cfg.apiKey) {
 		throw new Error("Mistral API key not configured");
 	}
@@ -277,9 +253,7 @@ async function generateMistralEmbedding(
 
 	if (!response.ok) {
 		const error = await response.json();
-		throw new Error(
-			`Mistral API error: ${error.message || response.statusText}`,
-		);
+		throw new Error(`Mistral API error: ${error.message || response.statusText}`);
 	}
 
 	const data = await response.json();
@@ -291,9 +265,7 @@ async function generateMistralEmbedding(
  */
 export function cosineSimilarity(a: number[], b: number[]): number {
 	if (a.length !== b.length) {
-		throw new Error(
-			`Embedding dimensions mismatch: ${a.length} vs ${b.length}`,
-		);
+		throw new Error(`Embedding dimensions mismatch: ${a.length} vs ${b.length}`);
 	}
 
 	let dotProduct = 0;
@@ -344,8 +316,7 @@ export async function findSimilarChunks(
 	const duration = Date.now() - startTime;
 	logger.info(COMPONENT, "Similar chunks search completed", {
 		query: query.slice(0, 50),
-		candidates: similarities.filter((s) => s.similarity >= minSimilarity)
-			.length,
+		candidates: similarities.filter((s) => s.similarity >= minSimilarity).length,
 		results: results.length,
 		topSimilarity: results[0]?.similarity,
 		duration,

@@ -1,10 +1,5 @@
-import { randomUUID } from "crypto";
-import type {
-	Message,
-	ProjectId,
-	Session,
-	SessionId,
-} from "../../models/types";
+import { randomUUID } from "node:crypto";
+import type { Message, ProjectId, Session, SessionId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { getMetadataStore } from "../storage/metadata.store";
 
@@ -41,10 +36,7 @@ export class SessionManager {
 	/**
 	 * Create a new session
 	 */
-	async createSession(
-		projectId: ProjectId,
-		options: CreateSessionOptions = {},
-	): Promise<Session> {
+	async createSession(projectId: ProjectId, options: CreateSessionOptions = {}): Promise<Session> {
 		const session: Session = {
 			id: randomUUID(),
 			projectId,
@@ -85,10 +77,7 @@ export class SessionManager {
 	/**
 	 * Get or create a session for a project
 	 */
-	async getOrCreateSession(
-		projectId: ProjectId,
-		sessionId?: SessionId,
-	): Promise<Session> {
+	async getOrCreateSession(projectId: ProjectId, sessionId?: SessionId): Promise<Session> {
 		if (sessionId) {
 			const session = await this.getSession(sessionId);
 			if (session && session.projectId === projectId) {
@@ -131,9 +120,7 @@ export class SessionManager {
 			// Keep system messages and trim from the beginning
 			const systemMessages = session.context.filter((m) => m.role === "system");
 			const otherMessages = session.context.filter((m) => m.role !== "system");
-			const trimmed = otherMessages.slice(
-				-(MAX_CONTEXT_MESSAGES - systemMessages.length),
-			);
+			const trimmed = otherMessages.slice(-(MAX_CONTEXT_MESSAGES - systemMessages.length));
 			session.context = [...systemMessages, ...trimmed];
 		}
 
@@ -141,20 +128,14 @@ export class SessionManager {
 		await this.metadataStore.saveSession(session);
 		this.activeSessions.set(sessionId, session);
 
-		logger.debug(
-			{ sessionId, role, messageCount: session.messageCount },
-			"Message added",
-		);
+		logger.debug({ sessionId, role, messageCount: session.messageCount }, "Message added");
 		return session;
 	}
 
 	/**
 	 * Get recent context for LLM
 	 */
-	async getContextForLLM(
-		sessionId: SessionId,
-		maxMessages = 10,
-	): Promise<Message[]> {
+	async getContextForLLM(sessionId: SessionId, maxMessages = 10): Promise<Message[]> {
 		const session = await this.getSession(sessionId);
 		if (!session) {
 			return [];
@@ -194,10 +175,7 @@ export class SessionManager {
 			await this.deleteSession(session.id);
 		}
 
-		logger.info(
-			{ deleted: oldSessions.length, maxAgeDays },
-			"Old sessions cleaned up",
-		);
+		logger.info({ deleted: oldSessions.length, maxAgeDays }, "Old sessions cleaned up");
 		return oldSessions.length;
 	}
 
@@ -219,10 +197,7 @@ export class SessionManager {
 	/**
 	 * Expand query with context if it has implicit references
 	 */
-	async expandQueryWithContext(
-		sessionId: SessionId,
-		query: string,
-	): Promise<string> {
+	async expandQueryWithContext(sessionId: SessionId, query: string): Promise<string> {
 		if (!this.detectImplicitReference(query)) {
 			return query;
 		}
@@ -233,9 +208,7 @@ export class SessionManager {
 		}
 
 		// Get last assistant message for context
-		const lastAssistantMsg = [...session.context]
-			.reverse()
-			.find((m) => m.role === "assistant");
+		const lastAssistantMsg = [...session.context].reverse().find((m) => m.role === "assistant");
 
 		if (!lastAssistantMsg) {
 			return query;
@@ -246,10 +219,7 @@ export class SessionManager {
 
 User follow-up: ${query}`;
 
-		logger.debug(
-			{ sessionId, original: query, expanded },
-			"Query expanded with context",
-		);
+		logger.debug({ sessionId, original: query, expanded }, "Query expanded with context");
 		return expanded;
 	}
 

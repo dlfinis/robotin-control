@@ -58,9 +58,7 @@ export function resetLogger(): void {
 /**
  * Set callback for real-time log streaming
  */
-export function setLogCallback(
-	callback: ((entry: LogEntry) => void) | null,
-): void {
+export function setLogCallback(callback: ((entry: LogEntry) => void) | null): void {
 	logCallback = callback;
 }
 
@@ -108,8 +106,7 @@ export function createModuleLogger(module: string) {
 			baseLogger.fatal(meta, msg);
 			if (logCallback) logCallback(createLogEntry("fatal", msg, meta));
 		},
-		child: (ctx: Record<string, unknown>) =>
-			createModuleLogger(`${module}:${JSON.stringify(ctx)}`),
+		child: (ctx: Record<string, unknown>) => createModuleLogger(`${module}:${JSON.stringify(ctx)}`),
 	};
 }
 

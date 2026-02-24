@@ -98,9 +98,7 @@ export class ApiEmbedderService {
 
 			if (!response.ok) {
 				const error = await response.text();
-				throw new Error(
-					`${this.provider} API error: ${response.status} - ${error}`,
-				);
+				throw new Error(`${this.provider} API error: ${response.status} - ${error}`);
 			}
 
 			const data = (await response.json()) as {
@@ -122,10 +120,7 @@ export class ApiEmbedderService {
 
 			return embedding;
 		} catch (error) {
-			logger.error(
-				{ error, provider: this.provider },
-				"Failed to generate API embedding",
-			);
+			logger.error({ error, provider: this.provider }, "Failed to generate API embedding");
 			throw error;
 		}
 	}
@@ -141,7 +136,7 @@ export class ApiEmbedderService {
 	): Promise<Embedding[]> {
 		const startTime = Date.now();
 		const embeddings: Embedding[] = [];
-		const { randomUUID } = await import("crypto");
+		const { randomUUID } = await import("node:crypto");
 
 		// Process in batches
 		const batchSize = this.providerConfig.maxBatchSize;
@@ -174,9 +169,7 @@ export class ApiEmbedderService {
 
 			if (!response.ok) {
 				const error = await response.text();
-				throw new Error(
-					`${this.provider} API error: ${response.status} - ${error}`,
-				);
+				throw new Error(`${this.provider} API error: ${response.status} - ${error}`);
 			}
 
 			const data = (await response.json()) as {
@@ -207,8 +200,7 @@ export class ApiEmbedderService {
 		}
 
 		const duration = Date.now() - startTime;
-		const estimatedCost =
-			(totalTokens / 1_000_000) * this.providerConfig.pricePer1M;
+		const estimatedCost = (totalTokens / 1_000_000) * this.providerConfig.pricePer1M;
 
 		logger.info(
 			{
@@ -245,10 +237,7 @@ export class ApiEmbedderService {
 /**
  * Factory to get appropriate embedder service
  */
-export async function getEmbedderServiceFactory(
-	useApi = false,
-	provider?: ApiEmbedderProvider,
-) {
+export async function getEmbedderServiceFactory(useApi = false, provider?: ApiEmbedderProvider) {
 	if (useApi) {
 		return new ApiEmbedderService(provider || "openai");
 	}

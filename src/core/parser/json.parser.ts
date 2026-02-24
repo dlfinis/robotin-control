@@ -55,9 +55,7 @@ export class JsonParser implements DocumentParser {
 		// Try to parse as JSON
 		try {
 			const content =
-				input instanceof Buffer
-					? input.slice(0, 1024).toString("utf-8")
-					: input.slice(0, 1024);
+				input instanceof Buffer ? input.slice(0, 1024).toString("utf-8") : input.slice(0, 1024);
 			JSON.parse(content);
 			return true;
 		} catch {
@@ -115,15 +113,11 @@ export class JsonParser implements DocumentParser {
 
 		if (Array.isArray(data)) {
 			if (data.length === 0) return currentDepth;
-			return Math.max(
-				...data.map((item) => this.calculateDepth(item, currentDepth + 1)),
-			);
+			return Math.max(...data.map((item) => this.calculateDepth(item, currentDepth + 1)));
 		}
 
 		const values = Object.values(data);
 		if (values.length === 0) return currentDepth;
-		return Math.max(
-			...values.map((v) => this.calculateDepth(v, currentDepth + 1)),
-		);
+		return Math.max(...values.map((v) => this.calculateDepth(v, currentDepth + 1)));
 	}
 }

@@ -101,7 +101,7 @@ export class UnstructuredParser {
 	 */
 	private transformElements(elements: any[]): ParsedElement[] {
 		return elements
-			.filter((el) => el.text && el.text.trim())
+			.filter((el) => el.text?.trim())
 			.map((el) => ({
 				type: el.type || "text",
 				text: el.text.trim(),
@@ -159,9 +159,7 @@ export class UnstructuredParser {
 // Singleton instance
 let parserInstance: UnstructuredParser | null = null;
 
-export function getUnstructuredParser(
-	options?: UnstructuredOptions,
-): UnstructuredParser {
+export function getUnstructuredParser(options?: UnstructuredOptions): UnstructuredParser {
 	if (!parserInstance) {
 		parserInstance = new UnstructuredParser(options);
 	}

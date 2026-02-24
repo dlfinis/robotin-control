@@ -121,35 +121,22 @@ export class GapDetector {
 		}
 
 		// Calculate overall score
-		const overallScore = this.calculateOverallScore(
-			documentTypeCoverage,
-			topicCoverage,
-			gaps,
-		);
+		const overallScore = this.calculateOverallScore(documentTypeCoverage, topicCoverage, gaps);
 
 		// Generate recommendations
-		const recommendations = this.generateRecommendations(
-			gaps,
-			documentTypeCoverage,
-		);
+		const recommendations = this.generateRecommendations(gaps, documentTypeCoverage);
 
 		const report: CoverageReport = {
 			projectId,
 			overallScore,
 			documentTypeCoverage,
 			topicCoverage: topicCoverage.sort((a, b) => b.score - a.score),
-			gaps: gaps.sort(
-				(a, b) =>
-					this.severityWeight(b.severity) - this.severityWeight(a.severity),
-			),
+			gaps: gaps.sort((a, b) => this.severityWeight(b.severity) - this.severityWeight(a.severity)),
 			recommendations,
 			generatedAt: new Date(),
 		};
 
-		logger.info(
-			{ projectId, gapCount: gaps.length, score: overallScore },
-			"Gap analysis complete",
-		);
+		logger.info({ projectId, gapCount: gaps.length, score: overallScore }, "Gap analysis complete");
 		return report;
 	}
 
@@ -185,8 +172,7 @@ export class GapDetector {
 		}
 
 		// Check relevance scores
-		const avgRelevance =
-			chunks.reduce((sum, c) => sum + c.score, 0) / chunks.length;
+		const avgRelevance = chunks.reduce((sum, c) => sum + c.score, 0) / chunks.length;
 		const canAnswer = avgRelevance > 0.6 && chunks.length >= 2;
 
 		const gaps: Gap[] = [];
@@ -236,9 +222,7 @@ export class GapDetector {
 	/**
 	 * Detect which document types are missing
 	 */
-	private detectMissingDocumentTypes(
-		coverage: Record<DocumentType, number>,
-	): DocumentType[] {
+	private detectMissingDocumentTypes(coverage: Record<DocumentType, number>): DocumentType[] {
 		const missing: DocumentType[] = [];
 		for (const [type, score] of Object.entries(coverage)) {
 			if (score === 0) {
@@ -251,10 +235,7 @@ export class GapDetector {
 	/**
 	 * Analyze API documentation completeness
 	 */
-	private async analyzeAPICompleteness(
-		documentId: string,
-		projectId: ProjectId,
-	): Promise<Gap[]> {
+	private async analyzeAPICompleteness(documentId: string, projectId: ProjectId): Promise<Gap[]> {
 		const gaps: Gap[] = [];
 		const chunks = this.metadataStore.getChunksByDocument(documentId);
 
@@ -323,10 +304,7 @@ export class GapDetector {
 	/**
 	 * Analyze coverage for a specific topic
 	 */
-	private async analyzeTopicCoverage(
-		topic: string,
-		projectId: ProjectId,
-	): Promise<TopicCoverage> {
+	private async analyzeTopicCoverage(topic: string, projectId: ProjectId): Promise<TopicCoverage> {
 		const chunks = await this.retrieval.retrieveSimple(topic, projectId, 10);
 
 		const documentTypes = new Set(chunks.map((c) => c.metadata.documentType));
@@ -360,12 +338,10 @@ export class GapDetector {
 		topicCoverage: TopicCoverage[],
 		gaps: Gap[],
 	): number {
-		const typeAvg =
-			Object.values(documentTypeCoverage).reduce((a, b) => a + b, 0) / 3;
+		const typeAvg = Object.values(documentTypeCoverage).reduce((a, b) => a + b, 0) / 3;
 		const topicAvg =
 			topicCoverage.length > 0
-				? topicCoverage.reduce((sum, t) => sum + t.score, 0) /
-					topicCoverage.length
+				? topicCoverage.reduce((sum, t) => sum + t.score, 0) / topicCoverage.length
 				: 0;
 
 		// Penalize for gaps
@@ -380,10 +356,7 @@ export class GapDetector {
 	/**
 	 * Generate recommendations based on gaps
 	 */
-	private generateRecommendations(
-		gaps: Gap[],
-		coverage: Record<DocumentType, number>,
-	): string[] {
+	private generateRecommendations(gaps: Gap[], coverage: Record<DocumentType, number>): string[] {
 		const recommendations: string[] = [];
 
 		// Document type recommendations
@@ -398,13 +371,9 @@ export class GapDetector {
 		}
 
 		// Gap-based recommendations
-		const missingExamples = gaps.filter(
-			(g) => g.type === "missing_examples",
-		).length;
+		const missingExamples = gaps.filter((g) => g.type === "missing_examples").length;
 		if (missingExamples > 3) {
-			recommendations.push(
-				`Add examples to ${missingExamples} endpoints or components`,
-			);
+			recommendations.push(`Add examples to ${missingExamples} endpoints or components`);
 		}
 
 		return recommendations;
@@ -446,15 +415,8 @@ export class GapDetector {
 		if (report.gaps.length > 0) {
 			lines.push(`🚨 Gaps Detected: ${report.gaps.length}`);
 			for (const gap of report.gaps.slice(0, 5)) {
-				const emoji =
-					gap.severity === "critical"
-						? "🔴"
-						: gap.severity === "high"
-							? "🟠"
-							: "🟡";
-				lines.push(
-					`  ${emoji} ${gap.topic}: ${gap.description.slice(0, 60)}...`,
-				);
+				const emoji = gap.severity === "critical" ? "🔴" : gap.severity === "high" ? "🟠" : "🟡";
+				lines.push(`  ${emoji} ${gap.topic}: ${gap.description.slice(0, 60)}...`);
 			}
 			lines.push("");
 		}

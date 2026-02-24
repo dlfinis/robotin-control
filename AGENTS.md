@@ -33,7 +33,7 @@ bun run lint
 bun run lint:fix
 
 # 5. Verify build
-bun build src/app/enhanced-app.ts --outdir=dist --target=bun
+bun build src/main.ts --outdir=dist --target=bun
 
 # 6. Test functionality
 # Start server and test endpoints
@@ -105,9 +105,7 @@ Before committing, always:
 
 ```
 src/
-├── app/                    # Application entry points
-│   ├── enhanced-app.ts     # Main backend server
-│   └── simple-app.ts       # Simplified version
+├── main.ts                 # Application entry point
 ├── core/                   # Core business logic
 │   ├── embeddings/         # Vector embeddings
 │   ├── llm/               # LLM providers
@@ -141,7 +139,7 @@ When modifying database schema:
 ```bash
 # Clear dist and rebuild
 rm -rf dist/
-bun build src/app/enhanced-app.ts --outdir=dist --target=bun
+bun build src/main.ts --outdir=dist --target=bun
 ```
 
 #### Lint Errors

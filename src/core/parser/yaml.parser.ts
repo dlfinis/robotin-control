@@ -126,9 +126,6 @@ export class YamlParser implements DocumentParser {
 	}
 
 	private isGitHubActions(content: string): boolean {
-		return (
-			content.includes("on:") &&
-			(content.includes("jobs:") || content.includes("steps:"))
-		);
+		return content.includes("on:") && (content.includes("jobs:") || content.includes("steps:"));
 	}
 }

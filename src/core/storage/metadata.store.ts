@@ -150,29 +150,15 @@ export class MetadataStore {
     `);
 
 		// Create indexes
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_documents_project ON documents(project_id)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_documents_type ON documents(type)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_chunks_document ON chunks(document_id)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_chunks_project ON chunks(project_id)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id)");
+		this.db.exec("CREATE INDEX IF NOT EXISTS idx_query_logs_project ON query_logs(project_id)");
 		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_documents_project ON documents(project_id)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_documents_type ON documents(type)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_chunks_document ON chunks(document_id)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_chunks_project ON chunks(project_id)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_query_logs_project ON query_logs(project_id)`,
-		);
-		this.db.exec(
-			`CREATE INDEX IF NOT EXISTS idx_project_states_project ON project_states(project_id)`,
+			"CREATE INDEX IF NOT EXISTS idx_project_states_project ON project_states(project_id)",
 		);
 
 		logger.debug("Tables created");
@@ -467,9 +453,7 @@ export class MetadataStore {
 	}
 
 	listAllSessions(): Session[] {
-		const stmt = this.db.prepare(
-			"SELECT * FROM sessions ORDER BY last_activity DESC",
-		);
+		const stmt = this.db.prepare("SELECT * FROM sessions ORDER BY last_activity DESC");
 		const rows = stmt.all() as Record<string, unknown>[];
 		return rows.map((row) => this.mapSession(row));
 	}
@@ -508,17 +492,12 @@ export class MetadataStore {
 		return row ? this.mapProjectState(row) : undefined;
 	}
 
-	getProjectStateAtVersion(
-		projectId: ProjectId,
-		version: number,
-	): ProjectState | undefined {
+	getProjectStateAtVersion(projectId: ProjectId, version: number): ProjectState | undefined {
 		const stmt = this.db.prepare(`
       SELECT * FROM project_states 
       WHERE project_id = ? AND version = ?
     `);
-		const row = stmt.get(projectId, version) as
-			| Record<string, unknown>
-			| undefined;
+		const row = stmt.get(projectId, version) as Record<string, unknown> | undefined;
 		return row ? this.mapProjectState(row) : undefined;
 	}
 

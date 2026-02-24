@@ -370,7 +370,7 @@ bun run dev
 bun run build
 
 # Crear ejecutable
-bun build src/app/simple-app.ts --compile --outfile robotin-control
+bun build src/main.ts --compile --outfile robotin-control
 
 # Ejecutar
 ./robotin-control
@@ -384,7 +384,7 @@ WORKDIR /app
 COPY . .
 RUN bun install && cd web && bun install && bun run build
 EXPOSE 3456
-CMD ["bun", "run", "src/app/simple-app.ts"]
+CMD ["bun", "run", "src/main.ts"]
 ```
 
 ## Métricas y Monitoreo

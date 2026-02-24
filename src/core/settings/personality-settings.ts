@@ -9,13 +9,7 @@
  * - KITT: Protective, analytical, dry humor, confident
  */
 
-export type PersonalityType =
-	| "alfred"
-	| "tars"
-	| "guide"
-	| "jarvis"
-	| "kitt"
-	| "custom";
+export type PersonalityType = "alfred" | "tars" | "guide" | "jarvis" | "kitt" | "custom";
 
 export interface PersonalityConfig {
 	name: string;
@@ -40,10 +34,7 @@ export interface PersonalityConfig {
 }
 
 // Preset personalities based on iconic characters
-export const PERSONALITY_PRESETS: Record<
-	Exclude<PersonalityType, "custom">,
-	PersonalityConfig
-> = {
+export const PERSONALITY_PRESETS: Record<Exclude<PersonalityType, "custom">, PersonalityConfig> = {
 	alfred: {
 		name: "Alfred",
 		type: "alfred",
@@ -103,8 +94,7 @@ NEVER:
 		signatureClose: "",
 		speechPattern:
 			"Deadpan, literal, adjustable humor setting. Delivers profound observations with straight face.",
-		vocabularyStyle:
-			"Direct, unadorned. Occasional dry understatement that borders on irony.",
+		vocabularyStyle: "Direct, unadorned. Occasional dry understatement that borders on irony.",
 		systemPromptAddendum: `
 You are TARS, a tactical assistance robot with adjustable personality settings. Currently configured for: 75% humor, 60% honesty, 40% discretion.
 
@@ -327,9 +317,8 @@ const sessionPersonalities = new Map<
  */
 export function getPersonalityConfig(sessionId?: string): PersonalityConfig {
 	const baseConfig =
-		PERSONALITY_PRESETS[
-			globalPersonality as Exclude<PersonalityType, "custom">
-		] || PERSONALITY_PRESETS.alfred;
+		PERSONALITY_PRESETS[globalPersonality as Exclude<PersonalityType, "custom">] ||
+		PERSONALITY_PRESETS.alfred;
 
 	let config = { ...baseConfig, ...globalCustomConfig };
 
@@ -381,9 +370,7 @@ export function getGlobalPersonality(): PersonalityType {
 /**
  * Get session personality type
  */
-export function getSessionPersonality(
-	sessionId: string,
-): PersonalityType | null {
+export function getSessionPersonality(sessionId: string): PersonalityType | null {
 	return sessionPersonalities.get(sessionId)?.type || null;
 }
 
@@ -426,8 +413,7 @@ export function getPersonalityInfo(type: PersonalityType): {
 	> = {
 		alfred: {
 			name: "Alfred",
-			description:
-				"Mayordomo sabio, leal, con ingenio seco y elegancia británica",
+			description: "Mayordomo sabio, leal, con ingenio seco y elegancia británica",
 			icon: "🎩",
 			color: "#2c3e50",
 		},

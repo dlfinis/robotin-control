@@ -5,8 +5,8 @@
  * Command-line interface for the cognitive project management system
  */
 
-import { randomUUID } from "crypto";
-import { existsSync } from "fs";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { getGapDetector } from "../core/context/gap-detector";
 import { getNavigationService } from "../core/context/navigation.service";
 import { getProjectStateManager } from "../core/context/project-state.manager";
@@ -63,9 +63,6 @@ async function main() {
 			case "--version":
 				console.log("robotin-control v0.1.0");
 				break;
-			case "help":
-			case "-h":
-			case "--help":
 			default:
 				showHelp();
 				break;
@@ -141,9 +138,7 @@ async function addDocument(filePath?: string) {
 	// Get current project (for now, use the first one or require explicit project)
 	const projects = storage.listProjects();
 	if (projects.length === 0) {
-		console.error(
-			"No projects found. Create one first with: robotin init <name>",
-		);
+		console.error("No projects found. Create one first with: robotin init <name>");
 		process.exit(1);
 	}
 
@@ -157,7 +152,7 @@ async function addDocument(filePath?: string) {
 	try {
 		const result = await ingestion.ingestFile(project.id, filePath);
 
-		console.log(`✓ Document indexed successfully`);
+		console.log("✓ Document indexed successfully");
 		console.log(`  ID: ${result.documentId}`);
 		console.log(`  Chunks: ${result.chunkCount}`);
 		console.log(`  Tokens: ${result.tokenCount}`);
@@ -192,9 +187,7 @@ async function handleProjectCommand(args: string[]) {
 			for (const project of projects) {
 				const docs = storage.listDocuments(project.id);
 				const date = project.createdAt.toISOString().split("T")[0];
-				console.log(
-					`  ${project.name.padEnd(18)} ${String(docs.length).padStart(5)}    ${date}`,
-				);
+				console.log(`  ${project.name.padEnd(18)} ${String(docs.length).padStart(5)}    ${date}`);
 			}
 			break;
 		}
@@ -250,9 +243,7 @@ async function queryCommand(args: string[]) {
 	// Get current project
 	const projects = storage.listProjects();
 	if (projects.length === 0) {
-		console.error(
-			"No projects found. Create one first with: robotin init <name>",
-		);
+		console.error("No projects found. Create one first with: robotin init <name>");
 		process.exit(1);
 	}
 
@@ -311,9 +302,7 @@ async function chatCommand() {
 	// Get current project
 	const projects = storage.listProjects();
 	if (projects.length === 0) {
-		console.error(
-			"No projects found. Create one first with: robotin init <name>",
-		);
+		console.error("No projects found. Create one first with: robotin init <name>");
 		process.exit(1);
 	}
 
@@ -325,7 +314,7 @@ async function chatCommand() {
 	console.log("");
 
 	// Simple readline implementation
-	const readline = await import("readline");
+	const readline = await import("node:readline");
 	const rl = readline.createInterface({
 		input: process.stdin,
 		output: process.stdout,
@@ -335,10 +324,7 @@ async function chatCommand() {
 		rl.question("You: ", async (input) => {
 			const question = input.trim();
 
-			if (
-				question.toLowerCase() === "exit" ||
-				question.toLowerCase() === "quit"
-			) {
+			if (question.toLowerCase() === "exit" || question.toLowerCase() === "quit") {
 				console.log("\n👋 Goodbye!");
 				rl.close();
 				return;
@@ -434,9 +420,7 @@ async function handleStateCommand(args: string[]) {
 	const state = await stateManager.getCurrentState(project.id);
 	if (!state) {
 		console.log("No state initialized for this project");
-		console.log(
-			"State will be created automatically as you interact with the project.",
-		);
+		console.log("State will be created automatically as you interact with the project.");
 		return;
 	}
 
@@ -483,9 +467,7 @@ async function showStatus() {
  * Show help message
  */
 function showHelp() {
-	console.log(
-		"Robotin Control - Cognitive system for project knowledge management",
-	);
+	console.log("Robotin Control - Cognitive system for project knowledge management");
 	console.log("");
 	console.log("Usage: robotin <command> [options]");
 	console.log("");

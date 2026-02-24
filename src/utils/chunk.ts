@@ -29,10 +29,7 @@ const DEFAULT_OPTIONS: ChunkOptions = {
  * Split text into chunks with overlap
  * Uses sentence-based chunking for better semantic preservation
  */
-export function chunkText(
-	text: string,
-	options: Partial<ChunkOptions> = {},
-): Chunk[] {
+export function chunkText(text: string, options: Partial<ChunkOptions> = {}): Chunk[] {
 	const opts = { ...DEFAULT_OPTIONS, ...options };
 	const chunks: Chunk[] = [];
 
@@ -47,10 +44,7 @@ export function chunkText(
 		const trimmedSentence = sentence.trim();
 
 		// If adding this sentence exceeds chunk size, save current chunk
-		if (
-			currentChunk.length + trimmedSentence.length > opts.chunkSize &&
-			currentChunk.length > 0
-		) {
+		if (currentChunk.length + trimmedSentence.length > opts.chunkSize && currentChunk.length > 0) {
 			chunks.push({
 				content: currentChunk.trim(),
 				positionStart: currentStart,
@@ -63,11 +57,11 @@ export function chunkText(
 
 			// Start new chunk with overlap
 			const overlapStart = Math.max(0, currentChunk.length - opts.chunkOverlap);
-			currentChunk = currentChunk.slice(overlapStart) + " ";
+			currentChunk = `${currentChunk.slice(overlapStart)} `;
 			currentStart = currentStart + overlapStart;
 		}
 
-		currentChunk += trimmedSentence + " ";
+		currentChunk += `${trimmedSentence} `;
 		position += trimmedSentence.length + 1;
 	}
 
@@ -91,10 +85,7 @@ export function chunkText(
  * Chunk text while preserving code blocks
  * Code blocks are kept intact when possible
  */
-export function chunkTextWithCode(
-	text: string,
-	options: Partial<ChunkOptions> = {},
-): Chunk[] {
+export function chunkTextWithCode(text: string, options: Partial<ChunkOptions> = {}): Chunk[] {
 	const opts = { ...DEFAULT_OPTIONS, ...options };
 	const chunks: Chunk[] = [];
 
@@ -158,12 +149,9 @@ export function mergeSmallChunks(chunks: Chunk[], minChunkSize = 100): Chunk[] {
 			currentChunk = { ...chunk };
 		} else if (currentChunk.content.length < minChunkSize) {
 			// Merge with current
-			currentChunk.content += " " + chunk.content;
+			currentChunk.content += ` ${chunk.content}`;
 			currentChunk.positionEnd = chunk.positionEnd;
-			currentChunk.metadata.weight = Math.max(
-				currentChunk.metadata.weight,
-				chunk.metadata.weight,
-			);
+			currentChunk.metadata.weight = Math.max(currentChunk.metadata.weight, chunk.metadata.weight);
 		} else {
 			// Save current and start new
 			merged.push(currentChunk);

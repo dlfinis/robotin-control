@@ -66,7 +66,7 @@ fi
 
 # Check 3: Backend Build
 print_header "3. Backend Build Verification"
-if bun build src/app/enhanced-app.ts --outdir=dist --target=bun 2>&1 | grep -q "error"; then
+if bun build src/main.ts --outdir=dist --target=bun 2>&1 | grep -q "error"; then
     print_error "Backend build failed"
     FAILED=1
 else

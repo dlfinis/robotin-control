@@ -1,10 +1,5 @@
 import { getLogger } from "../../../utils/logger";
-import type {
-	LLMOptions,
-	LLMProvider,
-	LLMResponse,
-	Message,
-} from "../llm.service";
+import type { LLMOptions, LLMProvider, LLMResponse, Message } from "../llm.service";
 
 const logger = getLogger().child({ module: "MistralProvider" });
 
@@ -37,10 +32,7 @@ export class MistralProvider implements LLMProvider {
 		this.model = model || this.defaultModel;
 	}
 
-	async chat(
-		messages: Message[],
-		options: LLMOptions = {},
-	): Promise<LLMResponse> {
+	async chat(messages: Message[], options: LLMOptions = {}): Promise<LLMResponse> {
 		const opts = {
 			temperature: 0,
 			maxTokens: 1024,

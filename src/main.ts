@@ -5,7 +5,7 @@
  * Estrategia: 70% Documentos / 30% Síntesis con filtrado de relevancia (umbral 0.72)
  */
 
-import { join } from "path";
+import { join } from "node:path";
 import { getConfig } from "@/config";
 import {
 	addChunkEmbedding,
@@ -174,8 +174,7 @@ async function loadExampleProject(): Promise<{
 	const project = {
 		id: projectId,
 		name: "El Arte de Vender",
-		description:
-			"Libro de Carlos Méndez sobre técnicas de venta - Proyecto de ejemplo",
+		description: "Libro de Carlos Méndez sobre técnicas de venta - Proyecto de ejemplo",
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 		isExample: true,
@@ -200,11 +199,7 @@ async function loadExampleProject(): Promise<{
 
 	for (const fileInfo of exampleFiles) {
 		try {
-			const filePath = join(
-				import.meta.dir,
-				"../../examples/el-arte-de-vender",
-				fileInfo.name,
-			);
+			const filePath = join(import.meta.dir, "../../examples/el-arte-de-vender", fileInfo.name);
 			const content = await Bun.file(filePath).text();
 
 			const doc = {
@@ -216,7 +211,7 @@ async function loadExampleProject(): Promise<{
 				type: "md",
 				size: content.length,
 				fileSize: content.length,
-				contentPreview: content.substring(0, 200) + "...",
+				contentPreview: `${content.substring(0, 200)}...`,
 				status: "indexed",
 				chunkCount: 0,
 				tokenCount: Math.ceil(content.length / 4),
@@ -361,7 +356,7 @@ function chunkContent(
 					}
 					sentenceChunk = sentence;
 				} else {
-					sentenceChunk += " " + sentence;
+					sentenceChunk += ` ${sentence}`;
 				}
 			}
 
@@ -374,7 +369,7 @@ function chunkContent(
 				});
 			}
 		} else {
-			if ((currentChunk + "\n\n" + trimmed).length > 1000) {
+			if (`${currentChunk}\n\n${trimmed}`.length > 1000) {
 				chunks.push({
 					id: `${docId}-chunk-${chunkId++}`,
 					content: currentChunk.trim(),
@@ -473,10 +468,7 @@ function findRelevantChunksKeyword(
 		for (const concept of keyConcepts) {
 			if (contentLower.includes(concept)) {
 				score += 3;
-				if (
-					chunk.content.startsWith("#") &&
-					chunk.content.toLowerCase().includes(concept)
-				) {
+				if (chunk.content.startsWith("#") && chunk.content.toLowerCase().includes(concept)) {
 					score += 5;
 				}
 				if (contentLower.substring(0, 100).includes(concept)) {
@@ -639,12 +631,8 @@ function getProjectKG(projectId: string) {
 
 // Extract project theme from documents
 function extractProjectTheme(projectId: string): string {
-	const projectDocs = Array.from(documents.values()).filter(
-		(d: any) => d.projectId === projectId,
-	);
-	const allContent = projectDocs
-		.map((d: any) => `${d.name} ${d.contentPreview || ""}`)
-		.join(" ");
+	const projectDocs = Array.from(documents.values()).filter((d: any) => d.projectId === projectId);
+	const allContent = projectDocs.map((d: any) => `${d.name} ${d.contentPreview || ""}`).join(" ");
 	return allContent;
 }
 
@@ -672,9 +660,7 @@ function assessRelevance(
 
 	// Calculate chunk-based relevance (if we found relevant chunks, it's likely on-topic)
 	const maxChunkRelevance =
-		relevantChunks.length > 0
-			? Math.max(...relevantChunks.map((c) => c.relevance))
-			: 0;
+		relevantChunks.length > 0 ? Math.max(...relevantChunks.map((c) => c.relevance)) : 0;
 
 	// Combined score: weight chunk relevance based on settings
 	let similarity: number;
@@ -694,10 +680,7 @@ function assessRelevance(
 	if (similarity >= 0.85 || maxChunkRelevance > 0.6) {
 		confidence = "high";
 		suggestedAction = "enrich_kg";
-	} else if (
-		similarity >= onTopicThreshold ||
-		maxChunkRelevance > settings.minChunkRelevance
-	) {
+	} else if (similarity >= onTopicThreshold || maxChunkRelevance > settings.minChunkRelevance) {
 		confidence = "medium";
 		suggestedAction = "enrich_kg";
 	} else if (similarity >= HYBRID_CONFIG.relevanceThresholds.generalMode) {
@@ -710,8 +693,7 @@ function assessRelevance(
 
 	// Determine if on-topic: either by combined similarity OR by chunk relevance threshold from settings
 	const isOnTopic =
-		similarity >= onTopicThreshold ||
-		maxChunkRelevance >= settings.minChunkRelevance;
+		similarity >= onTopicThreshold || maxChunkRelevance >= settings.minChunkRelevance;
 
 	return {
 		similarity,
@@ -736,12 +718,9 @@ function trackOffTopicInteraction(
 
 	// Clean old interactions (older than 7 days)
 	const cutoff = new Date(
-		Date.now() -
-			HYBRID_CONFIG.newProjectSuggestion.timeWindowDays * 24 * 60 * 60 * 1000,
+		Date.now() - HYBRID_CONFIG.newProjectSuggestion.timeWindowDays * 24 * 60 * 60 * 1000,
 	);
-	kg.offTopicInteractions = kg.offTopicInteractions.filter(
-		(i) => i.timestamp > cutoff,
-	);
+	kg.offTopicInteractions = kg.offTopicInteractions.filter((i) => i.timestamp > cutoff);
 }
 
 // Check if should suggest new project
@@ -752,10 +731,7 @@ function checkForNewProjectSuggestion(projectId: string): {
 } {
 	const kg = getProjectKG(projectId);
 
-	if (
-		kg.offTopicInteractions.length <
-		HYBRID_CONFIG.newProjectSuggestion.minInteractions
-	) {
+	if (kg.offTopicInteractions.length < HYBRID_CONFIG.newProjectSuggestion.minInteractions) {
 		return { suggest: false, count: kg.offTopicInteractions.length };
 	}
 
@@ -914,7 +890,7 @@ function expandQueryWithContext(
 
 	const isFollowUp =
 		followUpIndicators.some(
-			(ind) => queryLower.startsWith(ind) || queryLower.includes(" " + ind),
+			(ind) => queryLower.startsWith(ind) || queryLower.includes(` ${ind}`),
 		) || query.length < 50;
 
 	if (!isFollowUp) return query;
@@ -930,15 +906,7 @@ function expandQueryWithContext(
 			.filter(
 				(w) =>
 					w.length > 5 &&
-					![
-						"sobre",
-						"cuando",
-						"donde",
-						"porque",
-						"entonces",
-						"tambien",
-						"después",
-					].includes(w),
+					!["sobre", "cuando", "donde", "porque", "entonces", "tambien", "después"].includes(w),
 			);
 
 		words.forEach((w) => keyTerms.add(w));
@@ -996,51 +964,36 @@ NIVEL DE INFERENCIA: ${inferenceSettings.level.toUpperCase()}
 
 	switch (coverage) {
 		case "full":
-			return (
-				basePrompt +
-				`REGLAS:
+			return `${basePrompt}REGLAS:
 1. Responde usando la información del CONTEXTO arriba
-${inferenceRule}`
-			);
+${inferenceRule}`;
 
 		case "high":
-			return (
-				basePrompt +
-				`REGLAS:
+			return `${basePrompt}REGLAS:
 1. Usa PRIMARIAMENTE la información del CONTEXTO (≥ 70% de la respuesta)
-${highInferenceRule}`
-			);
+${highInferenceRule}`;
 
 		case "medium":
-			return (
-				basePrompt +
-				`REGLAS:
+			return `${basePrompt}REGLAS:
 1. Usa la información del CONTEXTO como base (≥ 60%)
 2. EXPLICA conceptos usando la información disponible como punto de partida
 3. CONECTA ideas relacionadas para formar respuestas coherentes
 4. Cita fuentes usando [1], [2], etc.
-5. Marca síntesis como: "[Síntesis: ...]"`
-			);
+5. Marca síntesis como: "[Síntesis: ...]"`;
 
 		case "low":
-			return (
-				basePrompt +
-				`REGLAS:
+			return `${basePrompt}REGLAS:
 1. Usa la información del CONTEXTO que tengas disponible
 2. INDICA explícitamente: "Los documentos mencionan brevemente que..."
 3. Puedes completar con conocimiento general del dominio
 4. Marca claramente: "[Ampliación: ...]" cuando añadas información
-5. NUNCA contradigas los documentos`
-			);
+5. NUNCA contradigas los documentos`;
 
 		case "minimal":
-			return (
-				basePrompt +
-				`REGLAS:
+			return `${basePrompt}REGLAS:
 1. INDICA: "Los documentos no contienen información sobre este tema"
 2. Ofrece responder con conocimiento general si el usuario lo desea
-3. NO inventes que los documentos dicen algo que no dicen`
-			);
+3. NO inventes que los documentos dicen algo que no dicen`;
 	}
 }
 
@@ -1072,34 +1025,18 @@ function estimateCoverage(
 		}
 	}
 
-	const coverageRatio =
-		queryKeywords.size > 0 ? coveredKeywords / queryKeywords.size : 0;
+	const coverageRatio = queryKeywords.size > 0 ? coveredKeywords / queryKeywords.size : 0;
 
 	// EMBEDDING-FIRST: Prioritize semantic relevance based on settings
 	// Adjust thresholds based on inference level
 	const embeddingThreshold =
-		settings.level === "strict"
-			? 0.85
-			: settings.level === "creative"
-				? 0.6
-				: 0.75;
+		settings.level === "strict" ? 0.85 : settings.level === "creative" ? 0.6 : 0.75;
 	const highThreshold =
-		settings.level === "strict"
-			? 0.7
-			: settings.level === "creative"
-				? 0.4
-				: 0.55;
+		settings.level === "strict" ? 0.7 : settings.level === "creative" ? 0.4 : 0.55;
 
-	if (
-		maxRelevance > embeddingThreshold ||
-		(avgRelevance > 0.6 && coverageRatio > 0.3)
-	)
+	if (maxRelevance > embeddingThreshold || (avgRelevance > 0.6 && coverageRatio > 0.3))
 		return "full";
-	if (
-		maxRelevance > highThreshold ||
-		(avgRelevance > 0.4 && coverageRatio > 0.2)
-	)
-		return "high";
+	if (maxRelevance > highThreshold || (avgRelevance > 0.4 && coverageRatio > 0.2)) return "high";
 	if (avgRelevance > 0.25 || coverageRatio > 0.3) return "medium";
 	if (avgRelevance > 0.15 || coverageRatio > 0.15) return "low";
 	return "minimal";
@@ -1134,12 +1071,7 @@ REGLAS:
 3. Sé útil pero no inventes información específica
 4. Si el usuario quiere información basada en documentos, indica que no hay documentos relevantes cargados`;
 	} else {
-		systemPrompt = buildHybridSystemPrompt(
-			context,
-			docNames,
-			coverage,
-			sessionId,
-		);
+		systemPrompt = buildHybridSystemPrompt(context, docNames, coverage, sessionId);
 	}
 
 	const messages = [
@@ -1216,9 +1148,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		if (pathname === "/api/projects/load-example" && method === "POST") {
 			try {
 				// Check if example project already exists
-				const existingExample = Array.from(projects.values()).find(
-					(p: any) => p.isExample,
-				);
+				const existingExample = Array.from(projects.values()).find((p: any) => p.isExample);
 				if (existingExample) {
 					return json({
 						message: "Example project already exists",
@@ -1253,9 +1183,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/projects/:id/documents
-		const projectDocsMatch = pathname.match(
-			/^\/api\/projects\/([^\/]+)\/documents$/,
-		);
+		const projectDocsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/documents$/);
 		if (projectDocsMatch && method === "GET") {
 			const docs = Array.from(documents.values()).filter(
 				(d: any) => d.projectId === projectDocsMatch[1],
@@ -1281,7 +1209,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				type: file.name.split(".").pop() || "unknown",
 				size: file.size,
 				fileSize: file.size,
-				contentPreview: content.substring(0, 200) + "...",
+				contentPreview: `${content.substring(0, 200)}...`,
 				status: "indexed",
 				chunkCount: 0,
 				tokenCount: Math.ceil(content.length / 4),
@@ -1335,9 +1263,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/projects/:id/sessions - Get all sessions for a project
-		const projectSessionsMatch = pathname.match(
-			/^\/api\/projects\/([^\/]+)\/sessions$/,
-		);
+		const projectSessionsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/sessions$/);
 		if (projectSessionsMatch && method === "GET") {
 			const projectId = projectSessionsMatch[1];
 			const projectSessions = sessionRepo.getSessionsByProject(projectId);
@@ -1400,9 +1326,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/projects/:id/stats
-		const projectStatsMatch = pathname.match(
-			/^\/api\/projects\/([^\/]+)\/stats$/,
-		);
+		const projectStatsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/stats$/);
 		if (projectStatsMatch && method === "GET") {
 			const docs = Array.from(documents.values()).filter(
 				(d: any) => d.projectId === projectStatsMatch[1],
@@ -1418,10 +1342,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				documentCount: docs.length,
 				chunkCount: docChunks.length,
 				queryCount: logs.filter((l) => l.message === "Query processed").length,
-				storageSize: docs.reduce(
-					(sum: number, d: any) => sum + (d.fileSize || 0),
-					0,
-				),
+				storageSize: docs.reduce((sum: number, d: any) => sum + (d.fileSize || 0), 0),
 				knowledgeGraph: {
 					entities: kg.entities.size,
 					relations: kg.relations.size,
@@ -1430,9 +1351,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/projects/:id/knowledge-graph
-		const projectKGMatch = pathname.match(
-			/^\/api\/projects\/([^\/]+)\/knowledge-graph$/,
-		);
+		const projectKGMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/knowledge-graph$/);
 		if (projectKGMatch && method === "GET") {
 			const kg = getProjectKG(projectKGMatch[1]);
 			return json({
@@ -1476,11 +1395,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const expandedQuery = expandQueryWithContext(query, messagesForContext);
 
 			// Find relevant chunks
-			const relevantChunks = await findRelevantChunks(
-				expandedQuery,
-				projectId,
-				5,
-			);
+			const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
 			const context = relevantChunks
 				.map((c) => `[Documento: ${c.docName}]\n${c.content}`)
 				.join("\n\n---\n\n");
@@ -1490,17 +1405,12 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const coverage = estimateCoverage(query, relevantChunks, session.id);
 
 			// Assess relevance to project theme with session settings
-			const relevance = assessRelevance(
-				query,
-				"",
-				projectId,
-				relevantChunks,
-				session.id,
-			);
+			const relevance = assessRelevance(query, "", projectId, relevantChunks, session.id);
 
 			// Determine mode based on relevance
-			const mode: "project_knowledge" | "general_conversation" =
-				relevance.isOnTopic ? "project_knowledge" : "general_conversation";
+			const mode: "project_knowledge" | "general_conversation" = relevance.isOnTopic
+				? "project_knowledge"
+				: "general_conversation";
 
 			log("DEBUG", "Query analysis", {
 				chunks: relevantChunks.length,
@@ -1508,9 +1418,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				relevance: relevance.similarity,
 				isOnTopic: relevance.isOnTopic,
 				maxChunkRelevance:
-					relevantChunks.length > 0
-						? Math.max(...relevantChunks.map((c) => c.relevance))
-						: 0,
+					relevantChunks.length > 0 ? Math.max(...relevantChunks.map((c) => c.relevance)) : 0,
 				inferenceLevel: getInferenceSettings(session.id).level,
 				mode,
 			});
@@ -1545,13 +1453,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 			if (relevance.isOnTopic) {
 				// Enrich knowledge graph
-				updateProjectKnowledge(
-					projectId,
-					query,
-					result.content,
-					relevantChunks,
-					relevance,
-				);
+				updateProjectKnowledge(projectId, query, result.content, relevantChunks, relevance);
 			} else {
 				// Track off-topic interaction
 				trackOffTopicInteraction(projectId, query, relevance);
@@ -1583,7 +1485,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 					chunkId: c.id,
 					documentId: c.docId,
 					documentName: c.docName,
-					content: c.content.substring(0, 100) + "...",
+					content: `${c.content.substring(0, 100)}...`,
 					relevance: c.relevance,
 				})),
 				confidence: relevantChunks.length > 0 ? "high" : "low",
@@ -1646,45 +1548,21 @@ async function handleApi(req: Request): Promise<Response | null> {
 						}
 
 						// Load messages from SQLite
-						const sessionMessages = sessionRepo.getMessagesBySession(
-							session.id,
-							10,
-						);
+						const sessionMessages = sessionRepo.getMessagesBySession(session.id, 10);
 						const messagesForContext = sessionMessages.map((m) => ({
 							role: m.role,
 							content: m.content,
 						}));
 
-						const expandedQuery = expandQueryWithContext(
-							query,
-							messagesForContext,
-						);
+						const expandedQuery = expandQueryWithContext(query, messagesForContext);
 
-						const relevantChunks = await findRelevantChunks(
-							expandedQuery,
-							projectId,
-							5,
-						);
-						const context = relevantChunks
-							.map((c) => `[${c.docName}]\n${c.content}`)
-							.join("\n\n");
+						const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
+						const context = relevantChunks.map((c) => `[${c.docName}]\n${c.content}`).join("\n\n");
 						const docNames = [...new Set(relevantChunks.map((c) => c.docName))];
 
-						const coverage = estimateCoverage(
-							query,
-							relevantChunks,
-							session.id,
-						);
-						const relevance = assessRelevance(
-							query,
-							"",
-							projectId,
-							relevantChunks,
-							session.id,
-						);
-						const mode = relevance.isOnTopic
-							? "project_knowledge"
-							: "general_conversation";
+						const coverage = estimateCoverage(query, relevantChunks, session.id);
+						const relevance = assessRelevance(query, "", projectId, relevantChunks, session.id);
+						const mode = relevance.isOnTopic ? "project_knowledge" : "general_conversation";
 						const inferenceSettings = getInferenceSettings(session.id);
 
 						safeEnqueue(
@@ -1731,13 +1609,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 						// Handle KG updates
 						if (relevance.isOnTopic) {
-							updateProjectKnowledge(
-								projectId,
-								query,
-								result.content,
-								relevantChunks,
-								relevance,
-							);
+							updateProjectKnowledge(projectId, query, result.content, relevantChunks, relevance);
 						} else {
 							trackOffTopicInteraction(projectId, query, relevance);
 						}
@@ -1750,16 +1622,12 @@ async function handleApi(req: Request): Promise<Response | null> {
 								sources: relevantChunks.map((c) => ({
 									documentName: c.docName,
 									relevance: c.relevance,
-									content:
-										c.content.substring(0, 200) +
-										(c.content.length > 200 ? "..." : ""),
+									content: c.content.substring(0, 200) + (c.content.length > 200 ? "..." : ""),
 								})),
 								mode,
 								coverage,
 								relevance: relevance.similarity,
-								newProjectSuggestion: suggestion.suggest
-									? suggestion.theme
-									: null,
+								newProjectSuggestion: suggestion.suggest ? suggestion.theme : null,
 							})}\n\n`,
 						);
 
@@ -1812,11 +1680,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				start(controller) {
 					logClients.add(controller);
 					const encoder = new TextEncoder();
-					controller.enqueue(
-						encoder.encode(
-							`data: ${JSON.stringify({ type: "connected" })}\n\n`,
-						),
-					);
+					controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "connected" })}\n\n`));
 				},
 				cancel(controller) {
 					logClients.delete(controller);
@@ -1833,9 +1697,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/documents/:id/chunks
-		const docChunksMatch = pathname.match(
-			/^\/api\/documents\/([^\/]+)\/chunks$/,
-		);
+		const docChunksMatch = pathname.match(/^\/api\/documents\/([^\/]+)\/chunks$/);
 		if (docChunksMatch && method === "GET") {
 			const docId = docChunksMatch[1];
 			const doc = documents.get(docId);
@@ -1845,8 +1707,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				.filter((c: any) => c.docId === docId)
 				.map((c: any) => ({
 					id: c.id,
-					content:
-						c.content.substring(0, 200) + (c.content.length > 200 ? "..." : ""),
+					content: c.content.substring(0, 200) + (c.content.length > 200 ? "..." : ""),
 					docId: c.docId,
 					docName: c.docName,
 				}));
@@ -1855,9 +1716,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// GET /api/debug/embeddings/:projectId - Debug endpoint to see all embeddings
-		const debugEmbeddingsMatch = pathname.match(
-			/^\/api\/debug\/embeddings\/([^\/]+)$/,
-		);
+		const debugEmbeddingsMatch = pathname.match(/^\/api\/debug\/embeddings\/([^\/]+)$/);
 		if (debugEmbeddingsMatch && method === "GET") {
 			const projectId = debugEmbeddingsMatch[1];
 			const embeddings = getProjectEmbeddings(projectId);
@@ -1869,8 +1728,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 					id: e.id,
 					docId: e.docId,
 					docName: e.docName,
-					content:
-						e.content.substring(0, 300) + (e.content.length > 300 ? "..." : ""),
+					content: e.content.substring(0, 300) + (e.content.length > 300 ? "..." : ""),
 					contentLength: e.content.length,
 					embeddingDimensions: e.embedding.length,
 					metadata: e.metadata,
@@ -1892,12 +1750,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const duration = Date.now() - startTime;
 
 			// Also get raw embedding similarity without hybrid weighting
-			const rawEmbeddingResults = await searchSimilarChunks(
-				query,
-				projectId,
-				topK,
-				0.25,
-			);
+			const rawEmbeddingResults = await searchSimilarChunks(query, projectId, topK, 0.25);
 
 			return json({
 				query,
@@ -1907,15 +1760,13 @@ async function handleApi(req: Request): Promise<Response | null> {
 					id: r.id,
 					docName: r.docName,
 					relevance: r.relevance,
-					content:
-						r.content.substring(0, 300) + (r.content.length > 300 ? "..." : ""),
+					content: r.content.substring(0, 300) + (r.content.length > 300 ? "..." : ""),
 				})),
 				rawEmbeddingResults: rawEmbeddingResults.map((r) => ({
 					id: r.id,
 					docName: r.docName,
 					similarity: r.relevance,
-					content:
-						r.content.substring(0, 300) + (r.content.length > 300 ? "..." : ""),
+					content: r.content.substring(0, 300) + (r.content.length > 300 ? "..." : ""),
 				})),
 			});
 		}
@@ -1935,10 +1786,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const { level } = body;
 
 			if (!level || !["strict", "balanced", "creative"].includes(level)) {
-				return json(
-					{ error: "Invalid level. Use: strict, balanced, or creative" },
-					400,
-				);
+				return json({ error: "Invalid level. Use: strict, balanced, or creative" }, 400);
 			}
 
 			setGlobalInferenceLevel(level as InferenceLevel);
@@ -1952,19 +1800,14 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// POST /api/sessions/:sessionId/inference - Set inference level for a session
-		const sessionInferenceMatch = pathname.match(
-			/^\/api\/sessions\/([^\/]+)\/inference$/,
-		);
+		const sessionInferenceMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/inference$/);
 		if (sessionInferenceMatch && method === "POST") {
 			let sessionId = sessionInferenceMatch[1];
 			const body = await req.json();
 			const { level } = body;
 
 			if (!level || !["strict", "balanced", "creative"].includes(level)) {
-				return json(
-					{ error: "Invalid level. Use: strict, balanced, or creative" },
-					400,
-				);
+				return json({ error: "Invalid level. Use: strict, balanced, or creative" }, 400);
 			}
 
 			// Verify session exists in SQLite or create temporary session
@@ -2007,19 +1850,17 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const currentConfig = getPersonalityConfig(querySessionId);
 
 			// Return available presets and current config
-			const presets = Object.entries(PERSONALITY_PRESETS).map(
-				([key, config]) => ({
-					type: key,
-					...getPersonalityInfo(key as PersonalityType),
-					traits: {
-						formality: config.formality,
-						humor: config.humor,
-						enthusiasm: config.enthusiasm,
-						creativity: config.creativity,
-						directness: config.directness,
-					},
-				}),
-			);
+			const presets = Object.entries(PERSONALITY_PRESETS).map(([key, config]) => ({
+				type: key,
+				...getPersonalityInfo(key as PersonalityType),
+				traits: {
+					formality: config.formality,
+					humor: config.humor,
+					enthusiasm: config.enthusiasm,
+					creativity: config.creativity,
+					directness: config.directness,
+				},
+			}));
 
 			return json({
 				global: getGlobalPersonality(),
@@ -2037,10 +1878,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const body = await req.json();
 			const { type, customConfig } = body;
 
-			if (
-				!type ||
-				!["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)
-			) {
+			if (!type || !["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)) {
 				return json({ error: "Invalid personality type" }, 400);
 			}
 
@@ -2055,18 +1893,13 @@ async function handleApi(req: Request): Promise<Response | null> {
 		}
 
 		// POST /api/sessions/:sessionId/personality - Set personality for a session
-		const sessionPersonalityMatch = pathname.match(
-			/^\/api\/sessions\/([^\/]+)\/personality$/,
-		);
+		const sessionPersonalityMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/personality$/);
 		if (sessionPersonalityMatch && method === "POST") {
 			let sessionId = sessionPersonalityMatch[1];
 			const body = await req.json();
 			const { type, customConfig } = body;
 
-			if (
-				!type ||
-				!["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)
-			) {
+			if (!type || !["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)) {
 				return json({ error: "Invalid personality type" }, 400);
 			}
 
@@ -2133,8 +1966,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 // Static files - SPA support
 async function serveStatic(pathname: string): Promise<Response> {
-	if (pathname.includes(".."))
-		return new Response("Forbidden", { status: 403 });
+	if (pathname.includes("..")) return new Response("Forbidden", { status: 403 });
 
 	// API routes should not be handled here
 	if (pathname.startsWith("/api/")) {

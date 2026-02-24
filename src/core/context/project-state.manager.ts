@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 import type {
 	Blocker,
 	Constraint,
@@ -229,20 +229,14 @@ export class ProjectStateManager {
 	/**
 	 * Get state history
 	 */
-	async getStateHistory(
-		projectId: ProjectId,
-		limit = 10,
-	): Promise<ProjectState[]> {
+	async getStateHistory(projectId: ProjectId, limit = 10): Promise<ProjectState[]> {
 		return this.metadataStore.getProjectStateHistory(projectId, limit);
 	}
 
 	/**
 	 * Get state at specific version
 	 */
-	async getStateAtVersion(
-		projectId: ProjectId,
-		version: number,
-	): Promise<ProjectState | null> {
+	async getStateAtVersion(projectId: ProjectId, version: number): Promise<ProjectState | null> {
 		return this.metadataStore.getProjectStateAtVersion(projectId, version);
 	}
 
@@ -264,8 +258,7 @@ export class ProjectStateManager {
 		if (state.decisions.length > 0) {
 			lines.push("📋 Recent Decisions:");
 			state.decisions.slice(-5).forEach((d) => {
-				const status =
-					d.status === "accepted" ? "✓" : d.status === "rejected" ? "✗" : "?";
+				const status = d.status === "accepted" ? "✓" : d.status === "rejected" ? "✗" : "?";
 				lines.push(`  ${status} ${d.description.slice(0, 60)}...`);
 			});
 			lines.push("");
@@ -283,12 +276,7 @@ export class ProjectStateManager {
 		if (activeBlockers.length > 0) {
 			lines.push("🚧 Active Blockers:");
 			activeBlockers.forEach((b) => {
-				const emoji =
-					b.severity === "critical"
-						? "🔴"
-						: b.severity === "high"
-							? "🟠"
-							: "🟡";
+				const emoji = b.severity === "critical" ? "🔴" : b.severity === "high" ? "🟠" : "🟡";
 				lines.push(`  ${emoji} ${b.description.slice(0, 50)}...`);
 			});
 			lines.push("");

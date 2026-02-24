@@ -128,18 +128,11 @@ export async function searchSimilarChunks(
 	const embeddedChunks = projectEmbeddings.get(projectId);
 
 	if (!embeddedChunks || embeddedChunks.length === 0) {
-		console.warn(
-			`[ChunkEmbedder] No embeddings found for project ${projectId}`,
-		);
+		console.warn(`[ChunkEmbedder] No embeddings found for project ${projectId}`);
 		return [];
 	}
 
-	const results = await findSimilarChunks(
-		query,
-		embeddedChunks,
-		topK,
-		minSimilarity,
-	);
+	const results = await findSimilarChunks(query, embeddedChunks, topK, minSimilarity);
 
 	return results.map((r) => ({
 		id: r.chunk.id,
@@ -227,8 +220,7 @@ export async function hybridChunkSearch(
 	// Calculate hybrid score
 	const hybridResults = Array.from(combinedScores.values()).map((item) => ({
 		...item.chunk,
-		relevance:
-			item.embeddingScore * embeddingWeight + item.keywordScore * keywordWeight,
+		relevance: item.embeddingScore * embeddingWeight + item.keywordScore * keywordWeight,
 		embeddingScore: item.embeddingScore,
 		keywordScore: item.keywordScore,
 	}));

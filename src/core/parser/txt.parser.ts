@@ -11,7 +11,7 @@ export class TxtParser implements DocumentParser {
 	 */
 	canParse(input: Buffer | string, fileName?: string): boolean {
 		// Check file extension
-		if (fileName && fileName.toLowerCase().endsWith(".txt")) {
+		if (fileName?.toLowerCase().endsWith(".txt")) {
 			return true;
 		}
 
@@ -79,13 +79,7 @@ export class TxtParser implements DocumentParser {
 		for (const char of content) {
 			const code = char.charCodeAt(0);
 			// Allow printable ASCII, newlines, tabs, and extended Unicode
-			if (
-				(code >= 32 && code <= 126) ||
-				code === 9 ||
-				code === 10 ||
-				code === 13 ||
-				code > 127
-			) {
+			if ((code >= 32 && code <= 126) || code === 9 || code === 10 || code === 13 || code > 127) {
 				printable++;
 			}
 		}
@@ -135,8 +129,9 @@ export class TxtParser implements DocumentParser {
 	/**
 	 * Parse a YAML value (simplified)
 	 */
-	private parseYamlValue(value: string): unknown {
+	private parseYamlValue(originalValue: string): unknown {
 		// Remove quotes if present
+		let value = originalValue;
 		if (
 			(value.startsWith('"') && value.endsWith('"')) ||
 			(value.startsWith("'") && value.endsWith("'"))

@@ -152,10 +152,7 @@ export class ReasoningDetector {
 				totalWeight += categoryScore;
 
 				// Track the highest confidence type
-				const confidence = Math.min(
-					1,
-					categoryMatches / category.patterns.length,
-				);
+				const confidence = Math.min(1, categoryMatches / category.patterns.length);
 				if (confidence > maxConfidence) {
 					maxConfidence = confidence;
 					detectedType = category.type;
@@ -164,8 +161,7 @@ export class ReasoningDetector {
 		}
 
 		// Additional heuristics
-		const complexityHeuristics =
-			this.calculateComplexityHeuristics(normalizedQuery);
+		const complexityHeuristics = this.calculateComplexityHeuristics(normalizedQuery);
 		totalWeight += complexityHeuristics.score;
 		indicators.push(...complexityHeuristics.indicators);
 
@@ -225,9 +221,8 @@ export class ReasoningDetector {
 		}
 
 		// Multiple conjunctions (indicates complex relationships)
-		const conjunctions = (
-			query.match(/\b(and|or|but|however|although|while|whereas)\b/g) || []
-		).length;
+		const conjunctions = (query.match(/\b(and|or|but|however|although|while|whereas)\b/g) || [])
+			.length;
 		if (conjunctions > 2) {
 			score += 1;
 			indicators.push("Multiple conjunctions");

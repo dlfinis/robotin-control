@@ -37,7 +37,7 @@ function startAPI(): ReturnType<typeof spawn> {
   log('🚀 Starting API Server...', 'green');
   log(`   Port: ${API_PORT}`, 'cyan');
   
-  const proc = spawn('bun', ['run', 'src/app/enhanced-app.ts'], {
+  const proc = spawn('bun', ['run', 'src/main.ts'], {
     stdio: 'pipe',
     env: { ...process.env, FORCE_COLOR: '1' },
     detached: noKill, // Only detach if --no-kill flag is set

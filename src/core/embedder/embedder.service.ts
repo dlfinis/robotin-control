@@ -24,13 +24,9 @@ export class EmbedderService {
 		try {
 			// Dynamic import to avoid loading if not needed
 			const { pipeline } = await import("@xenova/transformers");
-			this.model = await pipeline(
-				"feature-extraction",
-				this.config.embeddingModel,
-				{
-					quantized: true, // Use quantized model for faster inference
-				},
-			);
+			this.model = await pipeline("feature-extraction", this.config.embeddingModel, {
+				quantized: true, // Use quantized model for faster inference
+			});
 
 			this.isInitialized = true;
 			logger.info("EmbedderService initialized with local model");
@@ -52,10 +48,7 @@ export class EmbedderService {
 
 		try {
 			// Call the pipeline function
-			const modelFn = this.model as (
-				text: string,
-				options: unknown,
-			) => Promise<{ data: number[] }>;
+			const modelFn = this.model as (text: string, options: unknown) => Promise<{ data: number[] }>;
 			const output = await modelFn(text, {
 				pooling: "mean",
 				normalize: true,
@@ -85,7 +78,7 @@ export class EmbedderService {
 		await this.ensureInitialized();
 
 		const embeddings: Embedding[] = [];
-		const { randomUUID } = await import("crypto");
+		const { randomUUID } = await import("node:crypto");
 
 		// Process in batches to avoid memory issues
 		const batchSize = 32;
@@ -119,10 +112,7 @@ export class EmbedderService {
 			}
 		}
 
-		logger.info(
-			{ count: embeddings.length, documentId },
-			"Embeddings generated for document",
-		);
+		logger.info({ count: embeddings.length, documentId }, "Embeddings generated for document");
 
 		return embeddings;
 	}
