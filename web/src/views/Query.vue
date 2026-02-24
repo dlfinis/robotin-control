@@ -65,9 +65,11 @@
       <!-- Empty State - No Session -->
       <div v-else-if="!chatStore.currentSession" class="empty-chat">
         <i class="pi pi-comments empty-icon"></i>
-        <h2>Start a conversation</h2>
-        <p>Select an existing conversation or start a new one to begin querying your knowledge base.</p>
+        <h2>{{ chatStore.isLoadingSessions ? 'Loading conversations...' : 'Start a conversation' }}</h2>
+        <p>{{ chatStore.isLoadingSessions ? 'Please wait while we load your chat history.' : 'Select an existing conversation or start a new one to begin querying your knowledge base.' }}</p>
+        <ProgressSpinner v-if="chatStore.isLoadingSessions" style="width: 50px; height: 50px" />
         <Button 
+          v-else
           label="New Conversation" 
           icon="pi pi-plus"
           @click="createNewSession"
@@ -304,6 +306,7 @@ import { useProjectStore } from '@/stores/projects';
 import { useSettingsStore, type InferenceLevel } from '@/stores/settings';
 import { usePersonalityStore, type PersonalityType } from '@/stores/personality';
 import PersonalitySelector from '@/components/PersonalitySelector.vue';
+import ProgressSpinner from 'primevue/progressspinner';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
@@ -432,6 +435,16 @@ marked.setOptions({
   gfm: true,
 });
 
+// Watch for project changes to load sessions
+watch(() => projectStore.currentProject?.id, async (projectId) => {
+  if (projectId) {
+    await chatStore.loadProjectSessions(projectId);
+  } else {
+    chatStore.sessions = [];
+    chatStore.currentSessionId = null;
+  }
+}, { immediate: true });
+
 // Auto-scroll to bottom when messages change
 watch(() => chatStore.messages.length, () => {
   scrollToBottom();
@@ -449,8 +462,8 @@ function scrollToBottom() {
   });
 }
 
-function createNewSession() {
-  chatStore.createSession();
+async function createNewSession() {
+  await chatStore.createSession(undefined, selectedPersonality.value, selectedInferenceLevel.value);
 }
 
 function deleteSession(id: string) {

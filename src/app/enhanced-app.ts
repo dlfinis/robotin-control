@@ -66,9 +66,151 @@ const HYBRID_CONFIG = {
 const projects = new Map();
 const documents = new Map();
 const chunks = new Map();
-const sessions = new Map();
+const sessions = new Map<string, {
+  id: string;
+  projectId: string;
+  messages: Array<{role: string; content: string; timestamp?: Date}>;
+  name?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  personality?: string;
+  inferenceLevel?: string;
+}>();
 const logs: any[] = [];
 const logClients = new Set<ReadableStreamDefaultController>();
+
+// Session persistence
+const SESSIONS_FILE = join(process.cwd(), 'data', 'sessions.json');
+
+/**
+ * Load sessions from disk
+ */
+async function loadSessions(): Promise<void> {
+  try {
+    const file = Bun.file(SESSIONS_FILE);
+    if (await file.exists()) {
+      const data = await file.json();
+      for (const session of data.sessions || []) {
+        sessions.set(session.id, {
+          ...session,
+          createdAt: new Date(session.createdAt),
+          updatedAt: new Date(session.updatedAt),
+          messages: session.messages.map((m: any) => ({
+            ...m,
+            timestamp: m.timestamp ? new Date(m.timestamp) : undefined,
+          })),
+        });
+      }
+      log('INFO', 'Sessions loaded', { count: sessions.size });
+    }
+  } catch (err) {
+    log('WARN', 'Failed to load sessions', { error: err });
+  }
+}
+
+/**
+ * Save sessions to disk
+ */
+async function saveSessions(): Promise<void> {
+  try {
+    const data = {
+      sessions: Array.from(sessions.values()).map(s => ({
+        ...s,
+        createdAt: s.createdAt.toISOString(),
+        updatedAt: s.updatedAt.toISOString(),
+        messages: s.messages.map(m => ({
+          ...m,
+          timestamp: m.timestamp?.toISOString(),
+        })),
+      })),
+    };
+    await Bun.write(SESSIONS_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    log('ERROR', 'Failed to save sessions', { error: err });
+  }
+}
+
+/**
+ * Get sessions for a project
+ */
+function getProjectSessions(projectId: string): Array<{
+  id: string;
+  projectId: string;
+  name: string;
+  messageCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+  personality?: string;
+  inferenceLevel?: string;
+}> {
+  return Array.from(sessions.values())
+    .filter(s => s.projectId === projectId)
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+    .map(s => ({
+      id: s.id,
+      projectId: s.projectId,
+      name: s.name || `Chat ${s.createdAt.toLocaleDateString()}`,
+      messageCount: s.messages.length,
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      personality: s.personality,
+      inferenceLevel: s.inferenceLevel,
+    }));
+}
+
+/**
+ * Create a new session for a project
+ */
+async function createSession(
+  projectId: string,
+  name?: string,
+  personality?: string,
+  inferenceLevel?: string
+): Promise<string> {
+  const id = crypto.randomUUID();
+  const now = new Date();
+  sessions.set(id, {
+    id,
+    projectId,
+    messages: [],
+    name: name || `Chat ${now.toLocaleDateString()}`,
+    createdAt: now,
+    updatedAt: now,
+    personality,
+    inferenceLevel,
+  });
+  await saveSessions();
+  log('INFO', 'Session created', { id, projectId, name });
+  return id;
+}
+
+/**
+ * Delete a session
+ */
+async function deleteSession(sessionId: string): Promise<boolean> {
+  if (sessions.has(sessionId)) {
+    sessions.delete(sessionId);
+    await saveSessions();
+    log('INFO', 'Session deleted', { sessionId });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Update session messages
+ */
+async function updateSessionMessages(
+  sessionId: string,
+  messages: Array<{role: string; content: string; timestamp?: Date}>
+): Promise<void> {
+  const session = sessions.get(sessionId);
+  if (session) {
+    session.messages = messages;
+    session.updatedAt = new Date();
+    await saveSessions();
+  }
+}
 
 // Knowledge Graph por proyecto (con metadata de relevancia)
 const projectKnowledgeGraphs = new Map<string, {
@@ -1022,6 +1164,38 @@ async function handleApi(req: Request): Promise<Response | null> {
       return json(doc, 201);
     }
     
+    // GET /api/projects/:id/sessions - Get all sessions for a project
+    const projectSessionsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/sessions$/);
+    if (projectSessionsMatch && method === 'GET') {
+      const projectId = projectSessionsMatch[1];
+      const projectSessions = getProjectSessions(projectId);
+      return json({
+        projectId,
+        sessions: projectSessions,
+      });
+    }
+    
+    // POST /api/projects/:id/sessions - Create a new session for a project
+    if (projectSessionsMatch && method === 'POST') {
+      const projectId = projectSessionsMatch[1];
+      const body = await req.json();
+      const { name, personality, inferenceLevel } = body;
+      
+      const sessionId = await createSession(projectId, name, personality, inferenceLevel);
+      const session = sessions.get(sessionId);
+      
+      return json({
+        id: sessionId,
+        projectId,
+        name: session?.name,
+        messageCount: 0,
+        createdAt: session?.createdAt,
+        updatedAt: session?.updatedAt,
+        personality: session?.personality,
+        inferenceLevel: session?.inferenceLevel,
+      }, 201);
+    }
+    
     // GET /api/projects/:id/stats
     const projectStatsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/stats$/);
     if (projectStatsMatch && method === 'GET') {
@@ -1062,11 +1236,25 @@ async function handleApi(req: Request): Promise<Response | null> {
       
       log('INFO', 'Query received', { projectId, query: query?.substring(0, 50), sessionId });
       
+      // Get or create session with projectId
       let session = sessions.get(sessionId);
       if (!session) {
-        session = { id: sessionId || crypto.randomUUID(), messages: [] };
-        sessions.set(session.id, session);
-        log('DEBUG', 'New session created', { sessionId: session.id });
+        const newSessionId = sessionId || crypto.randomUUID();
+        session = {
+          id: newSessionId,
+          projectId,
+          messages: [],
+          name: `Chat ${new Date().toLocaleDateString()}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        sessions.set(newSessionId, session);
+        log('DEBUG', 'New session created', { sessionId: newSessionId, projectId });
+      }
+      
+      // Ensure session has projectId (for legacy sessions)
+      if (!session.projectId) {
+        session.projectId = projectId;
       }
       
       // Expand query with context for better retrieval
@@ -1103,12 +1291,16 @@ async function handleApi(req: Request): Promise<Response | null> {
       const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage, session.id);
       
       // Update session history
-      session.messages.push({ role: 'user', content: query });
-      session.messages.push({ role: 'assistant', content: result.content });
+      session.messages.push({ role: 'user', content: query, timestamp: new Date() });
+      session.messages.push({ role: 'assistant', content: result.content, timestamp: new Date() });
+      session.updatedAt = new Date();
       
       if (session.messages.length > 10) {
         session.messages = session.messages.slice(-10);
       }
+      
+      // Persist session
+      await saveSessions();
       
       // Handle knowledge graph and off-topic tracking
       let newProjectSuggestion = null;
@@ -1184,10 +1376,24 @@ async function handleApi(req: Request): Promise<Response | null> {
           };
           
           try {
+            // Get or create session with projectId
             let session = sessions.get(sessionId);
             if (!session) {
-              session = { id: sessionId || crypto.randomUUID(), messages: [] };
-              sessions.set(session.id, session);
+              const newSessionId = sessionId || crypto.randomUUID();
+              session = {
+                id: newSessionId,
+                projectId,
+                messages: [],
+                name: `Chat ${new Date().toLocaleDateString()}`,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+              };
+              sessions.set(newSessionId, session);
+            }
+            
+            // Ensure session has projectId
+            if (!session.projectId) {
+              session.projectId = projectId;
             }
             
             const expandedQuery = expandQueryWithContext(query, session.messages);
@@ -1216,9 +1422,13 @@ async function handleApi(req: Request): Promise<Response | null> {
               }
             }
             
-            session.messages.push({ role: 'user', content: query });
-            session.messages.push({ role: 'assistant', content: result.content });
+            session.messages.push({ role: 'user', content: query, timestamp: new Date() });
+            session.messages.push({ role: 'assistant', content: result.content, timestamp: new Date() });
+            session.updatedAt = new Date();
             if (session.messages.length > 10) session.messages = session.messages.slice(-10);
+            
+            // Persist session
+            await saveSessions();
             
             // Handle KG updates
             if (relevance.isOnTopic) {
@@ -1603,6 +1813,9 @@ async function serveStatic(pathname: string): Promise<Response> {
 }
 
 // Start server
+// Load persisted sessions on startup
+await loadSessions();
+
 serve({
   port: PORT,
   idleTimeout: 120,

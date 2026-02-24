@@ -38,6 +38,8 @@ export interface Session {
   createdAt: Date;
   updatedAt: Date;
   isDefaultName?: boolean; // Track if name was auto-generated
+  personality?: string;
+  inferenceLevel?: string;
 }
 
 // Generate a short title from the first user message
@@ -62,6 +64,7 @@ export const useChatStore = defineStore('chat', () => {
   const currentSessionId = ref<string | null>(null);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
+  const isLoadingSessions = ref(false);
   
   // Getters
   const currentSession = computed(() => 
@@ -76,32 +79,91 @@ export const useChatStore = defineStore('chat', () => {
     !isLoading.value && !!projectStore.currentProject
   );
   
+  // Load sessions for current project
+  async function loadProjectSessions(projectId: string) {
+    isLoadingSessions.value = true;
+    try {
+      const projectSessions = await chatApi.getProjectSessions(projectId);
+      // Convert backend sessions to frontend format
+      sessions.value = projectSessions.map(s => ({
+        id: s.id,
+        name: s.name,
+        messages: [], // Messages are not loaded initially, only on demand
+        createdAt: new Date(s.createdAt),
+        updatedAt: new Date(s.updatedAt),
+        isDefaultName: false,
+        personality: s.personality,
+        inferenceLevel: s.inferenceLevel,
+      }));
+      
+      // If there are sessions, select the most recent one
+      if (sessions.value.length > 0 && !currentSessionId.value) {
+        currentSessionId.value = sessions.value[0].id;
+      }
+      
+      return sessions.value;
+    } catch (err) {
+      console.error('Failed to load sessions:', err);
+      error.value = 'Failed to load chat sessions';
+      return [];
+    } finally {
+      isLoadingSessions.value = false;
+    }
+  }
+  
   // Actions
-  function createSession(name?: string): Session {
-    const session: Session = {
-      id: crypto.randomUUID(),
-      name: name || 'New Conversation',
-      messages: [],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      isDefaultName: !name,
-    };
-    sessions.value.unshift(session);
-    currentSessionId.value = session.id;
-    return session;
+  async function createSession(name?: string, personality?: string, inferenceLevel?: string): Promise<Session> {
+    const projectId = projectStore.currentProject?.id;
+    if (!projectId) {
+      throw new Error('No project selected');
+    }
+    
+    try {
+      // Create session on backend
+      const backendSession = await chatApi.createSession(projectId, name, personality, inferenceLevel);
+      
+      const session: Session = {
+        id: backendSession.id,
+        name: backendSession.name,
+        messages: [],
+        createdAt: new Date(backendSession.createdAt),
+        updatedAt: new Date(backendSession.updatedAt),
+        isDefaultName: !name,
+        personality: backendSession.personality,
+        inferenceLevel: backendSession.inferenceLevel,
+      };
+      sessions.value.unshift(session);
+      currentSessionId.value = session.id;
+      return session;
+    } catch (err) {
+      console.error('Failed to create session:', err);
+      // Fallback to local-only session
+      const session: Session = {
+        id: crypto.randomUUID(),
+        name: name || 'New Conversation',
+        messages: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        isDefaultName: !name,
+      };
+      sessions.value.unshift(session);
+      currentSessionId.value = session.id;
+      return session;
+    }
   }
   
   function setCurrentSession(sessionId: string) {
     currentSessionId.value = sessionId;
   }
   
-  function deleteSession(sessionId: string) {
+  async function deleteSession(sessionId: string) {
     const index = sessions.value.findIndex(s => s.id === sessionId);
     if (index > -1) {
       sessions.value.splice(index, 1);
       if (currentSessionId.value === sessionId) {
         currentSessionId.value = sessions.value[0]?.id || null;
       }
+      // TODO: Delete on backend
     }
   }
   
@@ -289,8 +351,10 @@ export const useChatStore = defineStore('chat', () => {
     currentSession,
     messages,
     isLoading,
+    isLoadingSessions,
     error,
     canSendMessage,
+    loadProjectSessions,
     createSession,
     setCurrentSession,
     deleteSession,

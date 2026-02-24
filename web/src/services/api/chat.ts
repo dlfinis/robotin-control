@@ -13,6 +13,17 @@ export interface StreamCallbacks {
   onError?: (error: string) => void;
 }
 
+export interface Session {
+  id: string;
+  projectId: string;
+  name: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+  personality?: string;
+  inferenceLevel?: string;
+}
+
 export const chatApi = {
   // Regular query with session
   async query(request: QueryRequest & { sessionId?: string }): Promise<QueryResponse & { sessionId?: string }> {
@@ -138,5 +149,25 @@ export const chatApi = {
       console.log('[ChatAPI] Aborting stream');
       abortController.abort();
     };
+  },
+
+  // Session management
+  async getProjectSessions(projectId: string): Promise<Session[]> {
+    const response = await api.get(`/api/projects/${projectId}/sessions`);
+    return response.data.sessions || [];
+  },
+
+  async createSession(projectId: string, name?: string, personality?: string, inferenceLevel?: string): Promise<Session> {
+    const response = await api.post(`/api/projects/${projectId}/sessions`, {
+      name,
+      personality,
+      inferenceLevel,
+    });
+    return response.data;
+  },
+
+  async deleteSession(sessionId: string): Promise<void> {
+    // Note: This would need a backend endpoint
+    await api.delete(`/api/sessions/${sessionId}`);
   },
 };
