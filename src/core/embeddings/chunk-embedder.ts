@@ -273,3 +273,10 @@ export function hasProjectEmbeddings(projectId: string): boolean {
   const embeddings = projectEmbeddings.get(projectId);
   return !!embeddings && embeddings.length > 0;
 }
+
+/**
+ * Get all embeddings for a project (for debugging)
+ */
+export function getProjectEmbeddings(projectId: string): EmbeddedChunk[] {
+  return projectEmbeddings.get(projectId) || [];
+}

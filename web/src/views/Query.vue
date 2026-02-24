@@ -214,6 +214,16 @@
               @keydown.enter.prevent="sendMessage"
             />
             <div class="input-actions">
+              <!-- Inference Level Selector -->
+              <Select
+                v-model="selectedInferenceLevel"
+                :options="inferenceOptions"
+                optionLabel="label"
+                optionValue="value"
+                class="inference-select"
+                v-tooltip="'Nivel de inferencia para este chat'"
+                @change="onInferenceLevelChange"
+              />
               <ToggleButton 
                 v-model="useThinking"
                 onIcon="pi pi-brain"
@@ -235,6 +245,10 @@
           
           <div class="input-hints">
             <span>Press Enter to send, Shift+Enter for new line</span>
+            <span v-if="selectedInferenceLevel" class="inference-hint">
+              <i class="pi pi-sliders-h"></i>
+              {{ inferenceHint }}
+            </span>
             <span v-if="useThinking" class="thinking-hint">
               <i class="pi pi-info-circle"></i>
               Thinking mode enabled - response may take longer
@@ -247,19 +261,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, watch, reactive } from 'vue';
+import { ref, nextTick, watch, reactive, computed, onMounted } from 'vue';
 import Button from 'primevue/button';
 import Textarea from 'primevue/textarea';
 import ToggleButton from 'primevue/togglebutton';
+import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { useChatStore, type Source } from '@/stores/chat';
 import { useProjectStore } from '@/stores/projects';
+import { useSettingsStore, type InferenceLevel } from '@/stores/settings';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 const chatStore = useChatStore();
 const projectStore = useProjectStore();
+const settingsStore = useSettingsStore();
 const toast = useToast();
 const newMessage = ref('');
 const useThinking = ref(false);
@@ -268,6 +285,63 @@ const messagesContainer = ref<HTMLElement>();
 const expandedThinking = reactive<Record<string, boolean>>({});
 const expandedSources = reactive<Record<string, boolean>>({});
 const currentCancelFn = ref<(() => void) | null>(null);
+
+// Inference level options
+const inferenceOptions = [
+  { label: 'Strict', value: 'strict', icon: 'pi pi-lock' },
+  { label: 'Balanced', value: 'balanced', icon: 'pi pi-sliders-h' },
+  { label: 'Creative', value: 'creative', icon: 'pi pi-lightbulb' },
+];
+
+const selectedInferenceLevel = ref<InferenceLevel>('balanced');
+
+const inferenceHint = computed(() => {
+  return settingsStore.levelDescriptions[selectedInferenceLevel.value];
+});
+
+// Watch for session changes to load/save inference level
+watch(() => chatStore.currentSessionId, async (sessionId) => {
+  if (sessionId) {
+    // Try to get session-specific level, fallback to global
+    const sessionSettings = await settingsStore.fetchSessionSettings(sessionId);
+    selectedInferenceLevel.value = sessionSettings?.level || settingsStore.globalLevel;
+  } else {
+    selectedInferenceLevel.value = settingsStore.globalLevel;
+  }
+}, { immediate: true });
+
+async function onInferenceLevelChange() {
+  if (!chatStore.currentSessionId) return;
+  
+  try {
+    await settingsStore.setSessionLevel(chatStore.currentSessionId, selectedInferenceLevel.value);
+    toast.add({
+      severity: 'success',
+      summary: 'Nivel de inferencia actualizado',
+      detail: `Modo ${selectedInferenceLevel.value} activado para este chat`,
+      life: 2000,
+    });
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'No se pudo actualizar el nivel de inferencia',
+      life: 3000,
+    });
+  }
+}
+
+onMounted(async () => {
+  // Load global settings on mount
+  try {
+    await settingsStore.fetchGlobalSettings();
+    if (!chatStore.currentSessionId) {
+      selectedInferenceLevel.value = settingsStore.globalLevel;
+    }
+  } catch (err) {
+    console.error('Failed to load settings:', err);
+  }
+});
 
 // Configure marked for safe rendering
 marked.setOptions({
@@ -990,6 +1064,16 @@ function truncate(text: string | undefined, length: number): string {
   z-index: 10;
 }
 
+.inference-select {
+  width: 7rem;
+  font-size: 0.75rem;
+}
+
+.inference-select :deep(.p-select-label) {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.75rem;
+}
+
 .thinking-toggle {
   width: 2.25rem !important;
   height: 2.25rem !important;
@@ -999,6 +1083,14 @@ function truncate(text: string | undefined, length: number): string {
 .thinking-toggle.p-highlight {
   background-color: var(--purple-500) !important;
   border-color: var(--purple-500) !important;
+}
+
+.inference-hint {
+  color: var(--primary-color);
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .send-btn {

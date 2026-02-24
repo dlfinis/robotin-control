@@ -17,8 +17,16 @@ import {
   hasProjectEmbeddings,
   getProjectEmbeddingStats,
   clearProjectEmbeddings,
+  getProjectEmbeddings,
 } from '@/core/embeddings/chunk-embedder';
 import { getEmbeddingConfig } from '@/core/embeddings/embedding-service';
+import { 
+  getInferenceSettings, 
+  setGlobalInferenceLevel, 
+  setSessionInferenceLevel,
+  getGlobalInferenceLevel,
+  InferenceLevel,
+} from '@/core/settings/inference-settings';
 
 const config = getConfig();
 const PORT = process.env.PORT || 3456;
@@ -454,13 +462,17 @@ function assessRelevance(
   query: string, 
   response: string, 
   projectId: string,
-  relevantChunks: Array<{ relevance: number }>
+  relevantChunks: Array<{ relevance: number }>,
+  sessionId?: string
 ): {
   similarity: number;
   isOnTopic: boolean;
   confidence: 'high' | 'medium' | 'low';
   suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
 } {
+  // Get inference settings for this session
+  const settings = getInferenceSettings(sessionId);
+  
   const projectTheme = extractProjectTheme(projectId);
   const interactionText = `${query} ${response}`;
   
@@ -472,11 +484,12 @@ function assessRelevance(
     ? Math.max(...relevantChunks.map(c => c.relevance))
     : 0;
   
-  // Combined score: weight chunk relevance heavily if chunks found
+  // Combined score: weight chunk relevance based on settings
   let similarity: number;
-  if (maxChunkRelevance > 0.5) {
-    // If we found highly relevant chunks, boost the score
-    similarity = Math.max(semanticSimilarity, maxChunkRelevance * 0.8);
+  const chunkWeight = settings.embeddingWeight;
+  if (maxChunkRelevance > settings.minChunkRelevance) {
+    // If we found relevant chunks, boost the score using settings weight
+    similarity = Math.max(semanticSimilarity, maxChunkRelevance * chunkWeight);
   } else {
     similarity = semanticSimilarity;
   }
@@ -484,10 +497,12 @@ function assessRelevance(
   let confidence: 'high' | 'medium' | 'low';
   let suggestedAction: 'enrich_kg' | 'general_mode' | 'suggest_new_project';
   
-  if (similarity >= 0.85 || maxChunkRelevance > 0.5) {
+  const onTopicThreshold = settings.minSimilarityThreshold;
+  
+  if (similarity >= 0.85 || maxChunkRelevance > 0.6) {
     confidence = 'high';
     suggestedAction = 'enrich_kg';
-  } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic || maxChunkRelevance > 0.15) {
+  } else if (similarity >= onTopicThreshold || maxChunkRelevance > settings.minChunkRelevance) {
     confidence = 'medium';
     suggestedAction = 'enrich_kg';
   } else if (similarity >= HYBRID_CONFIG.relevanceThresholds.generalMode) {
@@ -498,9 +513,13 @@ function assessRelevance(
     suggestedAction = 'suggest_new_project';
   }
   
+  // Determine if on-topic: either by combined similarity OR by chunk relevance threshold from settings
+  const isOnTopic = similarity >= onTopicThreshold || 
+                    maxChunkRelevance >= settings.minChunkRelevance;
+  
   return {
     similarity,
-    isOnTopic: similarity >= HYBRID_CONFIG.relevanceThresholds.onTopic,
+    isOnTopic,
     confidence,
     suggestedAction
   };
@@ -676,9 +695,13 @@ function expandQueryWithContext(query: string, history: Array<{role: string, con
 function buildHybridSystemPrompt(
   context: string,
   docNames: string[],
-  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal'
+  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal',
+  sessionId?: string
 ): string {
   const docList = docNames.map((name, i) => `[${i + 1}] ${name}`).join('\n');
+  
+  // Get inference settings for this session
+  const settings = getInferenceSettings(sessionId);
   
   const basePrompt = `Eres un asistente experto. Responde basándote en el contexto proporcionado.
 
@@ -689,29 +712,36 @@ ${context}
 DOCUMENTOS REFERENCIADOS:
 ${docList}
 
+NIVEL DE INFERENCIA: ${settings.level.toUpperCase()}
 `;
+
+  // Adjust rules based on inference level
+  const inferenceRule = settings.allowInference 
+    ? '2. Si el contexto no define explícitamente el concepto pero describe elementos relacionados, INFIERE una respuesta basada en esos elementos\n3. Cita fuentes usando [1], [2], etc.\n4. Si haces inferencias, indícalo con: "[Inferencia: ...]"\n5. Sé conciso y preciso'
+    : '2. Usa ÚNICAMENTE información explícita en los documentos\n3. NO infieras ni asumas información no presente\n4. Cita fuentes usando [1], [2], etc.\n5. Sé conciso y preciso';
+
+  const highInferenceRule = settings.allowInference
+    ? '2. CONSTRUYE respuestas conectando conceptos relacionados del contexto\n3. Puedes INFERIR definiciones a partir de descripciones de elementos relacionados\n4. Cita fuentes usando [1], [2], etc.\n5. Marca inferencias como: "[Inferencia: ...]"'
+    : '2. Usa ÚNICAMENTE información explícita en los documentos\n3. NO infieras ni sintetices información no presente\n4. Cita fuentes usando [1], [2], etc.';
 
   switch (coverage) {
     case 'full':
       return basePrompt + `REGLAS:
-1. Responde usando ÚNICAMENTE la información del CONTEXTO arriba
-2. Cita fuentes usando [1], [2], etc.
-3. Sé conciso y preciso`;
+1. Responde usando la información del CONTEXTO arriba
+${inferenceRule}`;
 
     case 'high':
       return basePrompt + `REGLAS:
 1. Usa PRIMARIAMENTE la información del CONTEXTO (≥ 70% de la respuesta)
-2. Puedes añadir CONEXIONES lógicas entre conceptos del contexto
-3. Cita fuentes usando [1], [2], etc.
-4. Marca cualquier aporte adicional como: "[Conexión: ...]"`;
+${highInferenceRule}`;
 
     case 'medium':
       return basePrompt + `REGLAS:
-1. Usa la información del CONTEXTO como base (≥ 70%)
-2. Puedes EXPLICAR términos técnicos no definidos en los docs
-3. Puedes proporcionar EJEMPLOS que ilustren los conceptos
+1. Usa la información del CONTEXTO como base (≥ 60%)
+2. EXPLICA conceptos usando la información disponible como punto de partida
+3. CONECTA ideas relacionadas para formar respuestas coherentes
 4. Cita fuentes usando [1], [2], etc.
-5. Marca síntesis como: "[Síntesis: ...]" o "[Ejemplo: ...]"`;
+5. Marca síntesis como: "[Síntesis: ...]"`;
 
     case 'low':
       return basePrompt + `REGLAS:
@@ -732,14 +762,19 @@ ${docList}
 // Estimate coverage of query by chunks
 function estimateCoverage(
   query: string, 
-  chunks: Array<{ relevance: number; content: string }>
+  chunks: Array<{ relevance: number; content: string }>,
+  sessionId?: string
 ): 'full' | 'high' | 'medium' | 'low' | 'minimal' {
   if (chunks.length === 0) return 'minimal';
   
+  // Get inference settings for this session
+  const settings = getInferenceSettings(sessionId);
+  
   const totalRelevance = chunks.reduce((sum, c) => sum + c.relevance, 0);
   const avgRelevance = totalRelevance / chunks.length;
+  const maxRelevance = Math.max(...chunks.map(c => c.relevance));
   
-  // Check if query keywords are well covered
+  // Check if query keywords are well covered (keyword-based)
   const queryKeywords = extractKeywords(query);
   let coveredKeywords = 0;
   
@@ -754,10 +789,17 @@ function estimateCoverage(
   
   const coverageRatio = queryKeywords.size > 0 ? coveredKeywords / queryKeywords.size : 0;
   
-  if (avgRelevance > 0.6 && coverageRatio > 0.6) return 'full';
-  if (avgRelevance > 0.4 && coverageRatio > 0.4) return 'high';
-  if (avgRelevance > 0.15 || coverageRatio > 0.3) return 'medium';
-  if (avgRelevance > 0.08 || coverageRatio > 0.15) return 'low';
+  // EMBEDDING-FIRST: Prioritize semantic relevance based on settings
+  // Adjust thresholds based on inference level
+  const embeddingThreshold = settings.level === 'strict' ? 0.85 : 
+                             settings.level === 'creative' ? 0.60 : 0.75;
+  const highThreshold = settings.level === 'strict' ? 0.70 : 
+                        settings.level === 'creative' ? 0.40 : 0.55;
+  
+  if (maxRelevance > embeddingThreshold || (avgRelevance > 0.6 && coverageRatio > 0.3)) return 'full';
+  if (maxRelevance > highThreshold || (avgRelevance > 0.4 && coverageRatio > 0.2)) return 'high';
+  if (avgRelevance > 0.25 || coverageRatio > 0.3) return 'medium';
+  if (avgRelevance > 0.15 || coverageRatio > 0.15) return 'low';
   return 'minimal';
 }
 
@@ -768,7 +810,8 @@ async function queryWithDeepSeek(
   history: Array<{role: string, content: string}>,
   docNames: string[],
   mode: 'project_knowledge' | 'general_conversation',
-  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal'
+  coverage: 'full' | 'high' | 'medium' | 'low' | 'minimal',
+  sessionId?: string
 ): Promise<{content: string; mode: string; coverage: string}> {
   
   if (!deepseek) {
@@ -790,7 +833,7 @@ REGLAS:
 3. Sé útil pero no inventes información específica
 4. Si el usuario quiere información basada en documentos, indica que no hay documentos relevantes cargados`;
   } else {
-    systemPrompt = buildHybridSystemPrompt(context, docNames, coverage);
+    systemPrompt = buildHybridSystemPrompt(context, docNames, coverage, sessionId);
   }
   
   const messages = [
@@ -1019,11 +1062,11 @@ async function handleApi(req: Request): Promise<Response | null> {
       ).join('\n\n---\n\n');
       const docNames = [...new Set(relevantChunks.map(c => c.docName))];
       
-      // Estimate coverage
-      const coverage = estimateCoverage(query, relevantChunks);
+      // Estimate coverage with session settings
+      const coverage = estimateCoverage(query, relevantChunks, session.id);
       
-      // Assess relevance to project theme (pass relevant chunks for better detection)
-      const relevance = assessRelevance(query, '', projectId, relevantChunks);
+      // Assess relevance to project theme with session settings
+      const relevance = assessRelevance(query, '', projectId, relevantChunks, session.id);
       
       // Determine mode based on relevance
       const mode: 'project_knowledge' | 'general_conversation' = 
@@ -1033,11 +1076,14 @@ async function handleApi(req: Request): Promise<Response | null> {
         chunks: relevantChunks.length, 
         coverage,
         relevance: relevance.similarity,
+        isOnTopic: relevance.isOnTopic,
+        maxChunkRelevance: relevantChunks.length > 0 ? Math.max(...relevantChunks.map(c => c.relevance)) : 0,
+        inferenceLevel: getInferenceSettings(session.id).level,
         mode
       });
       
-      // Query with hybrid strategy
-      const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage);
+      // Query with hybrid strategy (pass sessionId for inference settings)
+      const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage, session.id);
       
       // Update session history
       session.messages.push({ role: 'user', content: query });
@@ -1132,13 +1178,14 @@ async function handleApi(req: Request): Promise<Response | null> {
             const context = relevantChunks.map(c => `[${c.docName}]\n${c.content}`).join('\n\n');
             const docNames = [...new Set(relevantChunks.map(c => c.docName))];
             
-            const coverage = estimateCoverage(query, relevantChunks);
-            const relevance = assessRelevance(query, '', projectId, relevantChunks);
+            const coverage = estimateCoverage(query, relevantChunks, session.id);
+            const relevance = assessRelevance(query, '', projectId, relevantChunks, session.id);
             const mode = relevance.isOnTopic ? 'project_knowledge' : 'general_conversation';
+            const inferenceSettings = getInferenceSettings(session.id);
             
-            safeEnqueue(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}%` })}\n\n`);
+            safeEnqueue(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}% | Inferencia: ${inferenceSettings.level}` })}\n\n`);
             
-            const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage);
+            const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage, session.id);
             
             // Stream response word by word
             const words = result.content.split(' ');
@@ -1167,7 +1214,11 @@ async function handleApi(req: Request): Promise<Response | null> {
             
             safeEnqueue(`data: ${JSON.stringify({ 
               type: 'sources', 
-              sources: relevantChunks.map(c => ({ documentName: c.docName, relevance: c.relevance })),
+              sources: relevantChunks.map(c => ({ 
+                documentName: c.docName, 
+                relevance: c.relevance,
+                content: c.content.substring(0, 200) + (c.content.length > 200 ? '...' : '')
+              })),
               mode,
               coverage,
               relevance: relevance.similarity,
@@ -1250,6 +1301,128 @@ async function handleApi(req: Request): Promise<Response | null> {
         }));
       
       return json(docChunks);
+    }
+    
+    // GET /api/debug/embeddings/:projectId - Debug endpoint to see all embeddings
+    const debugEmbeddingsMatch = pathname.match(/^\/api\/debug\/embeddings\/([^\/]+)$/);
+    if (debugEmbeddingsMatch && method === 'GET') {
+      const projectId = debugEmbeddingsMatch[1];
+      const embeddings = getProjectEmbeddings(projectId);
+      
+      return json({
+        projectId,
+        totalChunks: embeddings.length,
+        chunks: embeddings.map(e => ({
+          id: e.id,
+          docId: e.docId,
+          docName: e.docName,
+          content: e.content.substring(0, 300) + (e.content.length > 300 ? '...' : ''),
+          contentLength: e.content.length,
+          embeddingDimensions: e.embedding.length,
+          metadata: e.metadata
+        }))
+      });
+    }
+    
+    // POST /api/debug/search - Test embedding search with details
+    if (pathname === '/api/debug/search' && method === 'POST') {
+      const body = await req.json();
+      const { query, projectId, topK = 5 } = body;
+      
+      if (!query || !projectId) {
+        return json({ error: 'query and projectId required' }, 400);
+      }
+      
+      const startTime = Date.now();
+      const results = await hybridChunkSearch(query, projectId, { topK });
+      const duration = Date.now() - startTime;
+      
+      // Also get raw embedding similarity without hybrid weighting
+      const rawEmbeddingResults = await searchSimilarChunks(query, projectId, topK, 0.25);
+      
+      return json({
+        query,
+        projectId,
+        duration,
+        hybridResults: results.map(r => ({
+          id: r.id,
+          docName: r.docName,
+          relevance: r.relevance,
+          content: r.content.substring(0, 300) + (r.content.length > 300 ? '...' : '')
+        })),
+        rawEmbeddingResults: rawEmbeddingResults.map(r => ({
+          id: r.id,
+          docName: r.docName,
+          similarity: r.relevance,
+          content: r.content.substring(0, 300) + (r.content.length > 300 ? '...' : '')
+        }))
+      });
+    }
+    
+    // GET /api/settings/inference - Get current global inference settings
+    if (pathname === '/api/settings/inference' && method === 'GET') {
+      const settings = getInferenceSettings();
+      return json({
+        global: getGlobalInferenceLevel(),
+        settings: settings
+      });
+    }
+    
+    // POST /api/settings/inference - Set global inference level
+    if (pathname === '/api/settings/inference' && method === 'POST') {
+      const body = await req.json();
+      const { level } = body;
+      
+      if (!level || !['strict', 'balanced', 'creative'].includes(level)) {
+        return json({ error: 'Invalid level. Use: strict, balanced, or creative' }, 400);
+      }
+      
+      setGlobalInferenceLevel(level as InferenceLevel);
+      log('INFO', 'Global inference level updated', { level });
+      
+      return json({ 
+        message: 'Global inference level updated',
+        level,
+        settings: getInferenceSettings()
+      });
+    }
+    
+    // POST /api/sessions/:sessionId/inference - Set inference level for a session
+    const sessionInferenceMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/inference$/);
+    if (sessionInferenceMatch && method === 'POST') {
+      const sessionId = sessionInferenceMatch[1];
+      const body = await req.json();
+      const { level } = body;
+      
+      if (!level || !['strict', 'balanced', 'creative'].includes(level)) {
+        return json({ error: 'Invalid level. Use: strict, balanced, or creative' }, 400);
+      }
+      
+      // Verify session exists or create it
+      if (!sessions.has(sessionId)) {
+        sessions.set(sessionId, { id: sessionId, messages: [] });
+      }
+      
+      setSessionInferenceLevel(sessionId, level as InferenceLevel);
+      log('INFO', 'Session inference level updated', { sessionId, level });
+      
+      return json({ 
+        message: 'Session inference level updated',
+        sessionId,
+        level,
+        settings: getInferenceSettings(sessionId)
+      });
+    }
+    
+    // GET /api/sessions/:sessionId/inference - Get inference settings for a session
+    if (sessionInferenceMatch && method === 'GET') {
+      const sessionId = sessionInferenceMatch[1];
+      const settings = getInferenceSettings(sessionId);
+      return json({
+        sessionId,
+        level: settings.level,
+        settings: settings
+      });
     }
     
     return null;
