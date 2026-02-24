@@ -573,3 +573,8 @@ export function resetMetadataStore(): void {
     storeInstance = null;
   }
 }
+
+// Export database for other repositories
+export function getDatabase(): Database {
+  return (getMetadataStore() as any).db;
+}

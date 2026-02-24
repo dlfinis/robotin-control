@@ -38,8 +38,15 @@ import {
   PersonalityType,
   PERSONALITY_PRESETS,
 } from '@/core/settings/personality-settings';
+import {
+  getSessionRepository,
+  type CreateSessionInput,
+  type CreateMessageInput,
+} from '@/core/repositories/session-repository';
+import { getMetadataStore } from '@/core/storage/metadata.store';
 
 const config = getConfig();
+const sessionRepo = getSessionRepository();
 const PORT = process.env.PORT || 3456;
 const DEBUG = true;
 
@@ -66,150 +73,17 @@ const HYBRID_CONFIG = {
 const projects = new Map();
 const documents = new Map();
 const chunks = new Map();
-const sessions = new Map<string, {
-  id: string;
-  projectId: string;
-  messages: Array<{role: string; content: string; timestamp?: Date}>;
-  name?: string;
-  createdAt: Date;
-  updatedAt: Date;
-  personality?: string;
-  inferenceLevel?: string;
-}>();
 const logs: any[] = [];
 const logClients = new Set<ReadableStreamDefaultController>();
 
-// Session persistence
-const SESSIONS_FILE = join(process.cwd(), 'data', 'sessions.json');
+// In-memory cache for active sessions (messages loaded on demand)
 
 /**
- * Load sessions from disk
- */
-async function loadSessions(): Promise<void> {
-  try {
-    const file = Bun.file(SESSIONS_FILE);
-    if (await file.exists()) {
-      const data = await file.json();
-      for (const session of data.sessions || []) {
-        sessions.set(session.id, {
-          ...session,
-          createdAt: new Date(session.createdAt),
-          updatedAt: new Date(session.updatedAt),
-          messages: session.messages.map((m: any) => ({
-            ...m,
-            timestamp: m.timestamp ? new Date(m.timestamp) : undefined,
-          })),
-        });
-      }
-      log('INFO', 'Sessions loaded', { count: sessions.size });
-    }
-  } catch (err) {
-    log('WARN', 'Failed to load sessions', { error: err });
-  }
-}
-
-/**
- * Save sessions to disk
- */
-async function saveSessions(): Promise<void> {
-  try {
-    const data = {
-      sessions: Array.from(sessions.values()).map(s => ({
-        ...s,
-        createdAt: s.createdAt.toISOString(),
-        updatedAt: s.updatedAt.toISOString(),
-        messages: s.messages.map(m => ({
-          ...m,
-          timestamp: m.timestamp?.toISOString(),
-        })),
-      })),
-    };
-    await Bun.write(SESSIONS_FILE, JSON.stringify(data, null, 2));
-  } catch (err) {
-    log('ERROR', 'Failed to save sessions', { error: err });
-  }
-}
-
-/**
- * Get sessions for a project
- */
-function getProjectSessions(projectId: string): Array<{
-  id: string;
-  projectId: string;
-  name: string;
-  messageCount: number;
-  createdAt: Date;
-  updatedAt: Date;
-  personality?: string;
-  inferenceLevel?: string;
-}> {
-  return Array.from(sessions.values())
-    .filter(s => s.projectId === projectId)
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-    .map(s => ({
-      id: s.id,
-      projectId: s.projectId,
-      name: s.name || `Chat ${s.createdAt.toLocaleDateString()}`,
-      messageCount: s.messages.length,
-      createdAt: s.createdAt,
-      updatedAt: s.updatedAt,
-      personality: s.personality,
-      inferenceLevel: s.inferenceLevel,
-    }));
-}
-
-/**
- * Create a new session for a project
- */
-async function createSession(
-  projectId: string,
-  name?: string,
-  personality?: string,
-  inferenceLevel?: string
-): Promise<string> {
-  const id = crypto.randomUUID();
-  const now = new Date();
-  sessions.set(id, {
-    id,
-    projectId,
-    messages: [],
-    name: name || `Chat ${now.toLocaleDateString()}`,
-    createdAt: now,
-    updatedAt: now,
-    personality,
-    inferenceLevel,
-  });
-  await saveSessions();
-  log('INFO', 'Session created', { id, projectId, name });
-  return id;
-}
-
-/**
- * Delete a session
+ * Delete a session from SQLite
  */
 async function deleteSession(sessionId: string): Promise<boolean> {
-  if (sessions.has(sessionId)) {
-    sessions.delete(sessionId);
-    await saveSessions();
-    log('INFO', 'Session deleted', { sessionId });
-    return true;
-  }
-  return false;
-}
-
-/**
- * Update session messages
- */
-async function updateSessionMessages(
-  sessionId: string,
-  messages: Array<{role: string; content: string; timestamp?: Date}>
-): Promise<void> {
-  const session = sessions.get(sessionId);
-  if (session) {
-    session.messages = messages;
-    session.updatedAt = new Date();
-    await saveSessions();
-  }
+  activeSessions.delete(sessionId);
+  return sessionRepo.deleteSession(sessionId);
 }
 
 // Knowledge Graph por proyecto (con metadata de relevancia)
@@ -1168,7 +1042,7 @@ async function handleApi(req: Request): Promise<Response | null> {
     const projectSessionsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/sessions$/);
     if (projectSessionsMatch && method === 'GET') {
       const projectId = projectSessionsMatch[1];
-      const projectSessions = getProjectSessions(projectId);
+      const projectSessions = sessionRepo.getSessionsByProject(projectId);
       return json({
         projectId,
         sessions: projectSessions,
@@ -1181,18 +1055,41 @@ async function handleApi(req: Request): Promise<Response | null> {
       const body = await req.json();
       const { name, personality, inferenceLevel } = body;
       
-      const sessionId = await createSession(projectId, name, personality, inferenceLevel);
-      const session = sessions.get(sessionId);
+      // Ensure project exists in metadata store for FK constraint
+      const metadataStore = getMetadataStore();
+      let project = metadataStore.getProjectById(projectId);
+      if (!project) {
+        // Get project from memory map
+        const memProject = projects.get(projectId);
+        if (memProject) {
+          // Save to metadata store
+          metadataStore.createProject({
+            id: memProject.id,
+            name: memProject.name,
+            description: memProject.description,
+            config: {},
+            createdAt: new Date(memProject.createdAt),
+            updatedAt: new Date(memProject.updatedAt),
+          });
+          project = metadataStore.getProjectById(projectId);
+        }
+      }
+      
+      if (!project) {
+        return json({ error: 'Project not found' }, 404);
+      }
+      
+      const session = await sessionRepo.createSession({ projectId, name, personality, inferenceLevel });
       
       return json({
-        id: sessionId,
+        id: session.id,
         projectId,
-        name: session?.name,
+        name: session.name,
         messageCount: 0,
-        createdAt: session?.createdAt,
-        updatedAt: session?.updatedAt,
-        personality: session?.personality,
-        inferenceLevel: session?.inferenceLevel,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        personality: session.personality,
+        inferenceLevel: session.inferenceLevel,
       }, 201);
     }
     
@@ -1236,29 +1133,25 @@ async function handleApi(req: Request): Promise<Response | null> {
       
       log('INFO', 'Query received', { projectId, query: query?.substring(0, 50), sessionId });
       
-      // Get or create session with projectId
-      let session = sessions.get(sessionId);
+      // Get or create session from SQLite
+      let session = sessionRepo.getSessionById(sessionId);
       if (!session) {
-        const newSessionId = sessionId || crypto.randomUUID();
-        session = {
-          id: newSessionId,
+        session = await sessionRepo.createSession({
           projectId,
-          messages: [],
           name: `Chat ${new Date().toLocaleDateString()}`,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        };
-        sessions.set(newSessionId, session);
-        log('DEBUG', 'New session created', { sessionId: newSessionId, projectId });
+        });
+        log('DEBUG', 'New session created', { sessionId: session.id, projectId });
       }
       
-      // Ensure session has projectId (for legacy sessions)
-      if (!session.projectId) {
-        session.projectId = projectId;
-      }
+      // Load messages from SQLite
+      const sessionMessages = sessionRepo.getMessagesBySession(session.id, 10);
+      const messagesForContext = sessionMessages.map(m => ({
+        role: m.role,
+        content: m.content,
+      }));
       
       // Expand query with context for better retrieval
-      const expandedQuery = expandQueryWithContext(query, session.messages);
+      const expandedQuery = expandQueryWithContext(query, messagesForContext);
       
       // Find relevant chunks
       const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
@@ -1288,19 +1181,21 @@ async function handleApi(req: Request): Promise<Response | null> {
       });
       
       // Query with hybrid strategy (pass sessionId for inference settings)
-      const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage, session.id);
+      const result = await queryWithDeepSeek(query, context, messagesForContext, docNames, mode, coverage, session.id);
       
-      // Update session history
-      session.messages.push({ role: 'user', content: query, timestamp: new Date() });
-      session.messages.push({ role: 'assistant', content: result.content, timestamp: new Date() });
-      session.updatedAt = new Date();
-      
-      if (session.messages.length > 10) {
-        session.messages = session.messages.slice(-10);
-      }
-      
-      // Persist session
-      await saveSessions();
+      // Save messages to SQLite
+      await sessionRepo.addMessage({
+        sessionId: session.id,
+        role: 'user',
+        content: query,
+      });
+      await sessionRepo.addMessage({
+        sessionId: session.id,
+        role: 'assistant',
+        content: result.content,
+        mode: result.mode,
+        coverage: result.coverage,
+      });
       
       // Handle knowledge graph and off-topic tracking
       let newProjectSuggestion = null;
@@ -1323,9 +1218,12 @@ async function handleApi(req: Request): Promise<Response | null> {
         }
       }
       
+      // Get updated message count
+      const updatedMessages = sessionRepo.getMessagesBySession(session.id, 100);
+      
       log('INFO', 'Query processed', { 
         sessionId: session.id, 
-        historyLength: session.messages.length,
+        historyLength: updatedMessages.length,
         mode,
         relevance: relevance.similarity
       });
@@ -1377,26 +1275,24 @@ async function handleApi(req: Request): Promise<Response | null> {
           
           try {
             // Get or create session with projectId
-            let session = sessions.get(sessionId);
+            // Get or create session from SQLite
+            let session = sessionRepo.getSessionById(sessionId);
             if (!session) {
-              const newSessionId = sessionId || crypto.randomUUID();
-              session = {
-                id: newSessionId,
+              session = await sessionRepo.createSession({
                 projectId,
-                messages: [],
                 name: `Chat ${new Date().toLocaleDateString()}`,
-                createdAt: new Date(),
-                updatedAt: new Date(),
-              };
-              sessions.set(newSessionId, session);
+              });
             }
             
-            // Ensure session has projectId
-            if (!session.projectId) {
-              session.projectId = projectId;
-            }
+            // Load messages from SQLite
+            const sessionMessages = sessionRepo.getMessagesBySession(session.id, 10);
+            const messagesForContext = sessionMessages.map(m => ({
+              role: m.role,
+              content: m.content,
+            }));
             
-            const expandedQuery = expandQueryWithContext(query, session.messages);
+            const expandedQuery = expandQueryWithContext(query, messagesForContext);
+            
             const relevantChunks = await findRelevantChunks(expandedQuery, projectId, 5);
             const context = relevantChunks.map(c => `[${c.docName}]\n${c.content}`).join('\n\n');
             const docNames = [...new Set(relevantChunks.map(c => c.docName))];
@@ -1408,7 +1304,7 @@ async function handleApi(req: Request): Promise<Response | null> {
             
             safeEnqueue(`data: ${JSON.stringify({ type: 'thinking', content: `Analizando... ${relevantChunks.length} chunks encontrados. Relevancia: ${Math.round(relevance.similarity * 100)}% | Inferencia: ${inferenceSettings.level}` })}\n\n`);
             
-            const result = await queryWithDeepSeek(query, context, session.messages, docNames, mode, coverage, session.id);
+            const result = await queryWithDeepSeek(query, context, messagesForContext, docNames, mode, coverage, session.id);
             
             // Stream response word by word
             const words = result.content.split(' ');
@@ -1422,13 +1318,19 @@ async function handleApi(req: Request): Promise<Response | null> {
               }
             }
             
-            session.messages.push({ role: 'user', content: query, timestamp: new Date() });
-            session.messages.push({ role: 'assistant', content: result.content, timestamp: new Date() });
-            session.updatedAt = new Date();
-            if (session.messages.length > 10) session.messages = session.messages.slice(-10);
-            
-            // Persist session
-            await saveSessions();
+            // Save messages to SQLite
+            await sessionRepo.addMessage({
+              sessionId: session.id,
+              role: 'user',
+              content: query,
+            });
+            await sessionRepo.addMessage({
+              sessionId: session.id,
+              role: 'assistant',
+              content: result.content,
+              mode,
+              coverage,
+            });
             
             // Handle KG updates
             if (relevance.isOnTopic) {
@@ -1474,11 +1376,12 @@ async function handleApi(req: Request): Promise<Response | null> {
     
     // GET /api/stats
     if (pathname === '/api/stats' && method === 'GET') {
+      const sessionCount = sessionRepo.getRecentSessions(1000).length;
       return json({
         projects: projects.size,
         documents: documents.size,
         chunks: chunks.size,
-        sessions: sessions.size,
+        sessions: sessionCount,
       });
     }
     
@@ -1617,7 +1520,7 @@ async function handleApi(req: Request): Promise<Response | null> {
     // POST /api/sessions/:sessionId/inference - Set inference level for a session
     const sessionInferenceMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/inference$/);
     if (sessionInferenceMatch && method === 'POST') {
-      const sessionId = sessionInferenceMatch[1];
+      let sessionId = sessionInferenceMatch[1];
       const body = await req.json();
       const { level } = body;
       
@@ -1625,9 +1528,16 @@ async function handleApi(req: Request): Promise<Response | null> {
         return json({ error: 'Invalid level. Use: strict, balanced, or creative' }, 400);
       }
       
-      // Verify session exists or create it
-      if (!sessions.has(sessionId)) {
-        sessions.set(sessionId, { id: sessionId, messages: [] });
+      // Verify session exists in SQLite or create temporary session
+      let session = sessionRepo.getSessionById(sessionId);
+      if (!session) {
+        // Create a temporary session for settings
+        session = await sessionRepo.createSession({
+          projectId: 'temp', // Will be updated on first query
+          name: 'Temporary Session',
+        });
+        // Use the new session ID
+        sessionId = session.id;
       }
       
       setSessionInferenceLevel(sessionId, level as InferenceLevel);
@@ -1643,7 +1553,7 @@ async function handleApi(req: Request): Promise<Response | null> {
     
     // GET /api/sessions/:sessionId/inference - Get inference settings for a session
     if (sessionInferenceMatch && method === 'GET') {
-      const sessionId = sessionInferenceMatch[1];
+      let sessionId = sessionInferenceMatch[1];
       const settings = getInferenceSettings(sessionId);
       return json({
         sessionId,
@@ -1703,7 +1613,7 @@ async function handleApi(req: Request): Promise<Response | null> {
     // POST /api/sessions/:sessionId/personality - Set personality for a session
     const sessionPersonalityMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/personality$/);
     if (sessionPersonalityMatch && method === 'POST') {
-      const sessionId = sessionPersonalityMatch[1];
+      let sessionId = sessionPersonalityMatch[1];
       const body = await req.json();
       const { type, customConfig } = body;
       
@@ -1711,9 +1621,15 @@ async function handleApi(req: Request): Promise<Response | null> {
         return json({ error: 'Invalid personality type' }, 400);
       }
       
-      // Verify session exists or create it
-      if (!sessions.has(sessionId)) {
-        sessions.set(sessionId, { id: sessionId, messages: [] });
+      // Verify session exists in SQLite or create it
+      let session = sessionRepo.getSessionById(sessionId);
+      if (!session) {
+        session = await sessionRepo.createSession({
+          projectId: 'temp',
+          name: 'Temporary Session',
+          personality: type,
+        });
+        sessionId = session.id;
       }
       
       setSessionPersonality(sessionId, type as PersonalityType, customConfig);
@@ -1729,7 +1645,7 @@ async function handleApi(req: Request): Promise<Response | null> {
     
     // GET /api/sessions/:sessionId/personality - Get personality for a session
     if (sessionPersonalityMatch && method === 'GET') {
-      const sessionId = sessionPersonalityMatch[1];
+      let sessionId = sessionPersonalityMatch[1];
       const config = getPersonalityConfig(sessionId);
       const sessionType = getSessionPersonality(sessionId);
       
@@ -1814,7 +1730,6 @@ async function serveStatic(pathname: string): Promise<Response> {
 
 // Start server
 // Load persisted sessions on startup
-await loadSessions();
 
 serve({
   port: PORT,
