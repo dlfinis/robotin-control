@@ -20,7 +20,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check src/",
     "lint:fix": "biome check src/ --apply",
-    "format": "biome format src/ --write"
+    "format": "biome format src/ --write",
+    "check": "bun run scripts/pre-commit-check.sh",
+    "install-hooks": "bun run scripts/install-hooks.sh"
   },
   "dependencies": {
     "@elysiajs/cors": "^1.0.0",
