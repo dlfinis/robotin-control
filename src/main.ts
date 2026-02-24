@@ -182,6 +182,17 @@ async function loadExampleProject(): Promise<{
 
 	projects.set(projectId, project);
 
+	// Also save to SQLite for session foreign key constraint
+	const metadataStore = getMetadataStore();
+	metadataStore.createProject({
+		id: projectId,
+		name: project.name,
+		description: project.description,
+		config: {},
+		createdAt: new Date(),
+		updatedAt: new Date(),
+	});
+
 	// Initialize knowledge graph
 	projectKnowledgeGraphs.set(projectId, {
 		entities: new Map(),
@@ -199,7 +210,7 @@ async function loadExampleProject(): Promise<{
 
 	for (const fileInfo of exampleFiles) {
 		try {
-			const filePath = join(import.meta.dir, "../../examples/el-arte-de-vender", fileInfo.name);
+			const filePath = join(import.meta.dir, "../examples/el-arte-de-vender", fileInfo.name);
 			const content = await Bun.file(filePath).text();
 
 			const doc = {
@@ -1980,7 +1991,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 	if (!hasExtension || pathname === "/") {
 		// This is a route, not a file - serve index.html for SPA
 		try {
-			const indexPath = join(import.meta.dir, "../../web/dist/index.html");
+			const indexPath = join(import.meta.dir, "../web/dist/index.html");
 			const indexFile = file(indexPath);
 			return new Response(indexFile, {
 				headers: { "Content-Type": "text/html" },
@@ -1991,7 +2002,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 	}
 
 	// This is a file request - try to serve it
-	const fullPath = join(import.meta.dir, "../../web/dist", pathname);
+	const fullPath = join(import.meta.dir, "../web/dist", pathname);
 
 	try {
 		// Check if file exists first
@@ -2019,7 +2030,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 	} catch {
 		// File not found - serve index.html for SPA fallback
 		try {
-			const indexPath = join(import.meta.dir, "../../web/dist/index.html");
+			const indexPath = join(import.meta.dir, "../web/dist/index.html");
 			const indexFile = file(indexPath);
 			return new Response(indexFile, {
 				headers: { "Content-Type": "text/html" },

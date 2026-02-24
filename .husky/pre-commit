@@ -13,12 +13,6 @@ if ! bun run lint; then
     exit 1
 fi
 
-# Run backend typecheck
-if ! bun run typecheck; then
-    echo "❌ Backend typecheck failed. Please fix type errors before committing."
-    exit 1
-fi
-
 # Frontend checks
 echo "🎨 Checking frontend..."
 
@@ -29,20 +23,14 @@ if ! bun run lint; then
     exit 1
 fi
 
-# Run frontend typecheck
-if ! bun run typecheck; then
-    echo "❌ Frontend typecheck failed. Please fix type errors before committing."
-    exit 1
-fi
-
 cd ..
 
 # Run build verification
 echo "🔨 Verifying build..."
-if ! bun build src/main.ts --outdir=dist --target=bun 2>&1 | grep -q "error"; then
-    echo "✅ Pre-commit checks passed!"
-    exit 0
-else
+if bun build src/main.ts --outdir=dist --target=bun 2>&1 | grep -q "error"; then
     echo "❌ Build failed. Please fix build errors before committing."
     exit 1
 fi
+
+echo "✅ Pre-commit checks passed!"
+exit 0

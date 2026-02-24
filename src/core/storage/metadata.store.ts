@@ -149,6 +149,40 @@ export class MetadataStore {
       )
     `);
 
+		// Chat sessions table (for session-repository.ts)
+		this.db.exec(`
+      CREATE TABLE IF NOT EXISTS chat_sessions (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        personality TEXT DEFAULT 'alfred',
+        inference_level TEXT DEFAULT 'balanced',
+        message_count INTEGER DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+      )
+    `);
+
+		// Chat messages table (for session-repository.ts)
+		this.db.exec(`
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+        content TEXT NOT NULL,
+        sources JSON,
+        confidence TEXT,
+        thinking TEXT,
+        used_thinking BOOLEAN DEFAULT FALSE,
+        mode TEXT,
+        coverage TEXT,
+        relevance REAL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+      )
+    `);
+
 		// Create indexes
 		this.db.exec("CREATE INDEX IF NOT EXISTS idx_documents_project ON documents(project_id)");
 		this.db.exec("CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status)");
@@ -159,6 +193,12 @@ export class MetadataStore {
 		this.db.exec("CREATE INDEX IF NOT EXISTS idx_query_logs_project ON query_logs(project_id)");
 		this.db.exec(
 			"CREATE INDEX IF NOT EXISTS idx_project_states_project ON project_states(project_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_chat_sessions_project ON chat_sessions(project_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id)",
 		);
 
 		logger.debug("Tables created");
