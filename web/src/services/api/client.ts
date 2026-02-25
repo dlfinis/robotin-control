@@ -7,7 +7,8 @@ function getApiBaseUrl(): string {
     if (settings) {
       const parsed = JSON.parse(settings);
       if (parsed.apiUrl) {
-        return parsed.apiUrl;
+        // Remove trailing /api if present to avoid double /api/api
+        return parsed.apiUrl.replace(/\/api$/, '');
       }
     }
   } catch (e) {
