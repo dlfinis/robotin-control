@@ -43,6 +43,7 @@ import {
 	setSessionPersonality,
 } from "@/core/settings/personality-settings";
 import { getMetadataStore } from "@/core/storage/metadata.store";
+import { DocumentType } from "@/models/types";
 import { file, serve } from "bun";
 
 const config = getConfig();
@@ -241,6 +242,27 @@ async function loadExampleProject(): Promise<{
 
 			documents.set(doc.id, doc);
 			createdDocs.push(doc);
+
+			// Also save to SQLite
+			metadataStore.createDocument({
+				id: doc.id,
+				projectId: doc.projectId,
+				hash: crypto.randomUUID(), // Generate a unique hash for the example doc
+				type: DocumentType.TXT, // Markdown is treated as TXT
+				fileName: doc.fileName,
+				filePath: filePath,
+				fileSize: doc.fileSize,
+				metadata: {
+					encoding: "utf-8",
+					lineCount: content.split("\n").length,
+					hasFrontmatter: content.startsWith("---"),
+				},
+				status: "indexed",
+				chunkCount: doc.chunkCount,
+				tokenCount: doc.tokenCount,
+				createdAt: new Date(doc.createdAt),
+				updatedAt: new Date(doc.updatedAt),
+			});
 
 			// Add to knowledge graph
 			const kg = getProjectKG(projectId);
@@ -1160,7 +1182,18 @@ async function handleApi(req: Request): Promise<Response | null> {
 				projectMap.set(p.id, p);
 			}
 
-			return json(Array.from(projectMap.values()));
+			// Add document count for each project
+			const result = Array.from(projectMap.values()).map((p: any) => {
+				const docCount = Array.from(documents.values()).filter(
+					(d: any) => d.projectId === p.id,
+				).length;
+				return {
+					...p,
+					documentCount: docCount,
+				};
+			});
+
+			return json(result);
 		}
 
 		// POST /api/projects
@@ -1247,10 +1280,40 @@ async function handleApi(req: Request): Promise<Response | null> {
 		// GET /api/projects/:id/documents
 		const projectDocsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/documents$/);
 		if (projectDocsMatch && method === "GET") {
-			const docs = Array.from(documents.values()).filter(
-				(d: any) => d.projectId === projectDocsMatch[1],
+			const projectId = projectDocsMatch[1];
+
+			// Get documents from memory Map
+			const memoryDocs = Array.from(documents.values()).filter(
+				(d: any) => d.projectId === projectId,
 			);
-			return json(docs);
+
+			// Also get documents from SQLite
+			const metadataStore = getMetadataStore();
+			const dbDocs = metadataStore.listDocumentsByProject(projectId);
+
+			// Merge, avoiding duplicates (memory takes precedence)
+			const docMap = new Map();
+			for (const d of dbDocs) {
+				docMap.set(d.id, {
+					id: d.id,
+					projectId: d.projectId,
+					name: d.fileName,
+					fileName: d.fileName,
+					type: d.type,
+					size: d.fileSize,
+					fileSize: d.fileSize,
+					status: d.status,
+					chunkCount: d.chunkCount,
+					tokenCount: d.tokenCount,
+					createdAt: d.createdAt.toISOString(),
+					updatedAt: d.updatedAt.toISOString(),
+				});
+			}
+			for (const d of memoryDocs) {
+				docMap.set(d.id, d);
+			}
+
+			return json(Array.from(docMap.values()));
 		}
 
 		// POST /api/projects/:id/documents
