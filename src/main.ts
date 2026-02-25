@@ -1126,6 +1126,15 @@ async function handleApi(req: Request): Promise<Response | null> {
 		return new Response(null, { headers: corsHeaders });
 	}
 
+	// Health check endpoint (no /api prefix)
+	if (pathname === "/health" && method === "GET") {
+		return json({
+			status: "ok",
+			timestamp: new Date().toISOString(),
+			version: "0.1.0",
+		});
+	}
+
 	try {
 		// GET /api/projects
 		if (pathname === "/api/projects" && method === "GET") {

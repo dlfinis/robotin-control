@@ -244,6 +244,8 @@ import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
 import ToggleButton from 'primevue/togglebutton';
 import { useToast } from 'primevue/usetoast';
+import { useQueryClient } from '@tanstack/vue-query';
+import { useProjectStore } from '@/stores/projects';
 
 const props = defineProps<{
   sidebarOpen: boolean;
@@ -255,6 +257,8 @@ const emit = defineEmits<{
 }>();
 
 const toast = useToast();
+const queryClient = useQueryClient();
+const projectStore = useProjectStore();
 
 const showSettings = ref(false);
 const isDark = ref(false);
@@ -400,14 +404,24 @@ async function loadExampleProject() {
       toast.add({
         severity: 'success',
         summary: 'Example Project Loaded',
-        detail: data.message,
+        detail: `${data.project.name} with ${data.documents?.length || 0} documents`,
         life: 3000,
       });
       
-      // Notify parent to refresh projects list
-      emit('settings-changed', { ...settings, reloadProjects: true });
+      // Invalidate projects cache to refresh the list
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      
+      // Select the newly created project
+      if (data.project?.id) {
+        projectStore.setCurrentProject(data.project.id);
+      }
       
       showSettings.value = false;
+      
+      // Redirect to projects page to see the loaded project
+      setTimeout(() => {
+        window.location.href = '/projects';
+      }, 500);
     } else {
       throw new Error(data.error || 'Failed to load example');
     }
