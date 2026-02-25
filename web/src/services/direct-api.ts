@@ -19,7 +19,7 @@ function getApiBase(): string {
   } catch (e) {
     console.error('Failed to read settings from localStorage:', e);
   }
-  return import.meta.env.VITE_API_URL || '';
+  return import.meta.env.VITE_API_URL?.replace(/\/api$/, '') || 'http://localhost:3456';
 }
 
 // Helper para fetch

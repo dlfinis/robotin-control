@@ -13,7 +13,9 @@ function getApiBaseUrl(): string {
   } catch (e) {
     console.error('Failed to read settings from localStorage:', e);
   }
-  return import.meta.env.VITE_API_URL || 'http://localhost:3456/api';
+  const url = import.meta.env.VITE_API_URL || 'http://localhost:3456/api';
+  // Remove trailing /api if present to avoid double /api/api
+  return url.replace(/\/api$/, '');
 }
 
 // Create axios instance with dynamic baseURL

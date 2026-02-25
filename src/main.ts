@@ -1138,7 +1138,29 @@ async function handleApi(req: Request): Promise<Response | null> {
 	try {
 		// GET /api/projects
 		if (pathname === "/api/projects" && method === "GET") {
-			return json(Array.from(projects.values()));
+			// Get projects from memory Map
+			const memoryProjects = Array.from(projects.values());
+
+			// Also get projects from SQLite
+			const metadataStore = getMetadataStore();
+			const dbProjects = metadataStore.listProjects();
+
+			// Merge, avoiding duplicates (memory takes precedence)
+			const projectMap = new Map();
+			for (const p of dbProjects) {
+				projectMap.set(p.id, {
+					id: p.id,
+					name: p.name,
+					description: p.description,
+					createdAt: p.createdAt.toISOString(),
+					updatedAt: p.updatedAt.toISOString(),
+				});
+			}
+			for (const p of memoryProjects) {
+				projectMap.set(p.id, p);
+			}
+
+			return json(Array.from(projectMap.values()));
 		}
 
 		// POST /api/projects
@@ -1197,7 +1219,27 @@ async function handleApi(req: Request): Promise<Response | null> {
 		// GET /api/projects/:id
 		const projectGetMatch = pathname.match(/^\/api\/projects\/([^\/]+)$/);
 		if (projectGetMatch && method === "GET") {
-			const project = projects.get(projectGetMatch[1]);
+			const projectId = projectGetMatch[1];
+			// First check in-memory Map
+			let project = projects.get(projectId);
+
+			// If not found, check SQLite
+			if (!project) {
+				const metadataStore = getMetadataStore();
+				const dbProject = metadataStore.getProjectById(projectId);
+				if (dbProject) {
+					project = {
+						id: dbProject.id,
+						name: dbProject.name,
+						description: dbProject.description,
+						createdAt: dbProject.createdAt.toISOString(),
+						updatedAt: dbProject.updatedAt.toISOString(),
+					};
+					// Cache in memory for future requests
+					projects.set(projectId, project);
+				}
+			}
+
 			if (!project) return json({ error: "Not found" }, 404);
 			return json(project);
 		}

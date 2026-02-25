@@ -20,25 +20,26 @@ cleanup_ports() {
     CLEANUP_DONE=1
     
     echo ""
-    echo -e "${YELLOW}Cleaning up ports...${NC}"
+    echo -e "${YELLOW}Cleaning up...${NC}"
     
+    # Kill only our specific processes, not all browser-related processes
     kill $BACKEND_PID 2>/dev/null
     kill $FRONTEND_PID 2>/dev/null
     
     sleep 0.5
     
+    # Kill processes on specific ports only
     lsof -ti:3456 | xargs kill -9 2>/dev/null
     lsof -ti:5173 | xargs kill -9 2>/dev/null
-    lsof -ti:5174 | xargs kill -9 2>/dev/null
-    pkill -f "bun.*src/main" 2>/dev/null
-    pkill -f "bun.*vite" 2>/dev/null
     
-    echo -e "${GREEN}Ports cleaned${NC}"
+    # Kill only our specific bun processes
+    pkill -f "bun run src/main.ts" 2>/dev/null
+    pkill -f "bun run dev" 2>/dev/null
+    
+    echo -e "${GREEN}Servers stopped${NC}"
 }
 
 trap cleanup_ports INT TERM
-
-cleanup_ports
 
 echo -e "${BLUE}Step 1: Starting Backend Server...${NC}"
 bun run src/main.ts > /tmp/roborag.log 2>&1 &

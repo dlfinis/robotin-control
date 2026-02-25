@@ -7,7 +7,8 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint . --ext .vue,.ts,.tsx --fix"
+    "lint": "eslint . --ext .vue,.ts,.tsx --fix",
+    "format": "echo 'No formatter configured'"
   },
   "dependencies": {
     "@primeuix/themes": "^2.0.3",
