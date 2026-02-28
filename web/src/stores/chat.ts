@@ -82,8 +82,17 @@ export const useChatStore = defineStore('chat', () => {
   // Load sessions for current project
   async function loadProjectSessions(projectId: string) {
     isLoadingSessions.value = true;
+    console.log('[ChatStore] Loading sessions for project:', projectId);
     try {
       const projectSessions = await chatApi.getProjectSessions(projectId);
+      console.log('[ChatStore] Loaded', projectSessions.length, 'sessions');
+      
+      // Clear current session to force reload when project changes
+      const hadPreviousSession = currentSessionId.value !== null;
+      if (hadPreviousSession) {
+        currentSessionId.value = null;
+      }
+      
       // Convert backend sessions to frontend format
       sessions.value = projectSessions.map(s => ({
         id: s.id,
@@ -96,14 +105,17 @@ export const useChatStore = defineStore('chat', () => {
         inferenceLevel: s.inferenceLevel,
       }));
       
-      // If there are sessions, select the most recent one
-      if (sessions.value.length > 0 && !currentSessionId.value) {
+      // If there are sessions, select the most recent one and load its messages
+      if (sessions.value.length > 0) {
         currentSessionId.value = sessions.value[0].id;
+        console.log('[ChatStore] Auto-selecting session:', sessions.value[0].id);
+        // Load messages for the selected session
+        await loadSessionMessages(sessions.value[0].id);
       }
       
       return sessions.value;
     } catch (err) {
-      console.error('Failed to load sessions:', err);
+      console.error('[ChatStore] Failed to load sessions:', err);
       error.value = 'Failed to load chat sessions';
       return [];
     } finally {
@@ -152,8 +164,50 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
   
-  function setCurrentSession(sessionId: string) {
+  async function setCurrentSession(sessionId: string) {
     currentSessionId.value = sessionId;
+    // Load messages for this session
+    await loadSessionMessages(sessionId);
+  }
+  
+  // Load messages for a specific session
+  async function loadSessionMessages(sessionId: string) {
+    const session = sessions.value.find(s => s.id === sessionId);
+    if (!session) {
+      console.log('[ChatStore] Session not found:', sessionId);
+      return;
+    }
+    
+    // Only load if messages are empty (not already loaded)
+    if (session.messages.length > 0) {
+      console.log('[ChatStore] Messages already loaded for session:', sessionId);
+      return;
+    }
+    
+    try {
+      console.log('[ChatStore] Loading messages for session:', sessionId);
+      const messages = await chatApi.getSessionMessages(sessionId);
+      console.log('[ChatStore] Loaded', messages.length, 'messages');
+      session.messages = messages.map(m => ({
+        id: String(m.id),
+        role: m.role as 'user' | 'assistant' | 'system',
+        content: m.content,
+        sources: m.sources,
+        confidence: m.confidence ? 
+          (m.confidence >= 0.8 ? 'high' : m.confidence >= 0.5 ? 'medium' : m.confidence >= 0.3 ? 'low' : 'insufficient') 
+          : undefined,
+        thinking: m.thinking,
+        mode: m.mode as 'project_knowledge' | 'general_conversation' | 'simulated',
+        coverage: m.coverage ? 
+          (m.coverage >= 0.8 ? 'full' : m.coverage >= 0.6 ? 'high' : m.coverage >= 0.4 ? 'medium' : m.coverage >= 0.2 ? 'low' : 'minimal')
+          : undefined,
+        relevance: m.relevance,
+        timestamp: new Date(m.createdAt),
+      }));
+      console.log('[ChatStore] Messages assigned to session, count:', session.messages.length);
+    } catch (err) {
+      console.error('[ChatStore] Failed to load session messages:', err);
+    }
   }
   
   async function deleteSession(sessionId: string) {
@@ -355,6 +409,7 @@ export const useChatStore = defineStore('chat', () => {
     error,
     canSendMessage,
     loadProjectSessions,
+    loadSessionMessages,
     createSession,
     setCurrentSession,
     deleteSession,

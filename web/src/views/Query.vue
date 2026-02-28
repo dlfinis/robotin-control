@@ -944,8 +944,10 @@ function truncate(text: string | undefined, length: number): string {
 }
 
 .action-btn {
-  width: 2rem !important;
+  width: auto !important;
   height: 2rem !important;
+  padding: 0 0.75rem !important;
+  border-radius: 0.375rem !important;
 }
 
 /* Thinking box */
@@ -1109,7 +1111,7 @@ function truncate(text: string | undefined, length: number): string {
 
 /* Input Area - Fixed to full width */
 .input-area {
-  padding: 1rem 1.5rem 1.25rem;
+  padding: 1rem 1.5rem 2.5rem;
   border-top: 1px solid var(--surface-border);
   background-color: var(--surface-card);
   flex-shrink: 0;
@@ -1174,7 +1176,7 @@ function truncate(text: string | undefined, length: number): string {
 .thinking-toggle {
   width: 2.25rem !important;
   height: 2.25rem !important;
-  border-radius: 50% !important;
+  border-radius: 0.375rem !important;
 }
 
 .thinking-toggle.p-highlight {
@@ -1201,7 +1203,7 @@ function truncate(text: string | undefined, length: number): string {
 .personality-btn {
   width: 2.25rem !important;
   height: 2.25rem !important;
-  border-radius: 50% !important;
+  border-radius: 0.375rem !important;
   font-size: 1.1rem !important;
   padding: 0 !important;
   transition: all 0.2s ease;
@@ -1245,13 +1247,15 @@ function truncate(text: string | undefined, length: number): string {
 .send-btn {
   width: 2.25rem !important;
   height: 2.25rem !important;
-  border-radius: 50% !important;
+  border-radius: 0.375rem !important;
 }
 
 .input-hints {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.625rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
   font-size: 0.75rem;
   color: var(--text-color-secondary);
   padding: 0 0.75rem;

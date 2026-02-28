@@ -170,4 +170,21 @@ export const chatApi = {
     // Note: This would need a backend endpoint
     await api.delete(`/api/sessions/${sessionId}`);
   },
+
+  // Get messages for a session
+  async getSessionMessages(sessionId: string): Promise<Array<{
+    id: number;
+    role: string;
+    content: string;
+    sources?: Source[];
+    confidence?: number;
+    thinking?: string;
+    mode?: string;
+    coverage?: number;
+    relevance?: number;
+    createdAt: string;
+  }>> {
+    const response = await api.get(`/api/sessions/${sessionId}/messages`);
+    return response.data.messages || [];
+  },
 };

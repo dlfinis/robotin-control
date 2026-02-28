@@ -235,7 +235,7 @@ async function loadExampleProject(): Promise<{
 			const docChunks = chunkContent(content, doc.id, doc.name);
 			doc.chunkCount = docChunks.length;
 
-			// Store chunks
+			// Store chunks in memory
 			for (const chunk of docChunks) {
 				chunks.set(chunk.id, chunk);
 			}
@@ -263,6 +263,20 @@ async function loadExampleProject(): Promise<{
 				createdAt: new Date(doc.createdAt),
 				updatedAt: new Date(doc.updatedAt),
 			});
+			
+			// Save chunks to SQLite
+			for (const chunk of docChunks) {
+				metadataStore.createChunk({
+					id: chunk.id,
+					documentId: chunk.docId,
+					projectId: projectId,
+					content: chunk.content,
+					positionStart: 0,
+					positionEnd: chunk.content.length,
+					metadata: {},
+					createdAt: new Date(),
+				});
+			}
 
 			// Add to knowledge graph
 			const kg = getProjectKG(projectId);
@@ -313,6 +327,86 @@ async function loadExampleProject(): Promise<{
 	});
 
 	return { project, documents: createdDocs };
+}
+
+// Reload projects, documents and chunks from SQLite on startup
+async function reloadProjectsFromSQLite(): Promise<void> {
+	log("INFO", "Reloading projects from SQLite...");
+	
+	try {
+		const metadataStore = getMetadataStore();
+		
+		// Load all projects
+		const allProjects = metadataStore.listProjects();
+		log("INFO", `Found ${allProjects.length} projects in SQLite`);
+		
+		for (const project of allProjects) {
+			// Add to memory
+			projects.set(project.id, {
+				id: project.id,
+				name: project.name,
+				description: project.description,
+				createdAt: project.createdAt.toISOString(),
+				updatedAt: project.updatedAt.toISOString(),
+			});
+			
+			// Load documents for this project
+			const projectDocs = metadataStore.listDocumentsByProject(project.id);
+			log("INFO", `Project ${project.name}: ${projectDocs.length} documents`);
+			
+			for (const doc of projectDocs) {
+				documents.set(doc.id, {
+					id: doc.id,
+					projectId: doc.projectId,
+					name: doc.fileName,
+					type: doc.type,
+					size: doc.fileSize || 0,
+					createdAt: doc.createdAt.toISOString(),
+				});
+				
+				// Load chunks for this document
+				const docChunks = metadataStore.getChunksByDocument(doc.id);
+				for (const chunk of docChunks) {
+					chunks.set(chunk.id, {
+						id: chunk.id,
+						content: chunk.content,
+						docId: chunk.documentId,
+						docName: doc.fileName,
+					});
+				}
+				log("DEBUG", `Document ${doc.fileName}: ${docChunks.length} chunks loaded`);
+			}
+			
+			// Regenerate embeddings for this project
+			const projectChunks = Array.from(chunks.values()).filter((c: any) => {
+				const doc = documents.get(c.docId);
+				return doc && (doc as any).projectId === project.id;
+			}) as Array<{
+				id: string;
+				content: string;
+				docId: string;
+				docName: string;
+			}>;
+			
+			if (projectChunks.length > 0) {
+				try {
+					await embedProjectChunks(project.id, projectChunks);
+					const stats = getProjectEmbeddingStats(project.id);
+					log("INFO", `Embeddings regenerated for ${project.name}`, stats);
+				} catch (err) {
+					log("ERROR", `Failed to regenerate embeddings for ${project.name}`, { error: err });
+				}
+			}
+		}
+		
+		log("INFO", "Projects reload completed", {
+			projects: projects.size,
+			documents: documents.size,
+			chunks: chunks.size,
+		});
+	} catch (error) {
+		log("ERROR", "Failed to reload projects from SQLite", { error });
+	}
 }
 
 // Extract content from file based on type
@@ -442,8 +536,24 @@ async function findRelevantChunks(
 		relevance: number;
 	}>
 > {
+	log("DEBUG", "Finding relevant chunks", { query: query.substring(0, 50), projectId, limit });
+	
+	// Check if we have embeddings in memory
+	const hasEmbeddings = hasProjectEmbeddings(projectId);
+	const chunksInMemory = Array.from(chunks.values()).filter((c: any) => {
+		const doc = documents.get(c.docId);
+		return doc && (doc as any).projectId === projectId;
+	}).length;
+	
+	log("DEBUG", "Search state", { 
+		hasEmbeddings, 
+		chunksInMemory,
+		totalDocuments: documents.size,
+		totalChunks: chunks.size 
+	});
+	
 	// Try embedding-based search first
-	if (hasProjectEmbeddings(projectId)) {
+	if (hasEmbeddings) {
 		try {
 			const embeddingResults = await hybridChunkSearch(query, projectId, {
 				topK: limit,
@@ -453,17 +563,20 @@ async function findRelevantChunks(
 			});
 
 			if (embeddingResults.length > 0) {
-				log("DEBUG", "Using embedding search", {
+				log("INFO", "Using embedding search results", {
 					chunks: embeddingResults.length,
 					topRelevance: embeddingResults[0]?.relevance,
 				});
 				return embeddingResults;
 			}
+			log("WARN", "Embedding search returned no results, trying keyword fallback");
 		} catch (error) {
 			log("WARN", "Embedding search failed, falling back to keyword search", {
-				error,
+				error: error instanceof Error ? error.message : error,
 			});
 		}
+	} else {
+		log("WARN", "No embeddings found for project, using keyword search", { projectId });
 	}
 
 	// Fallback: keyword-based search
@@ -481,6 +594,8 @@ function findRelevantChunksKeyword(
 	docName: string;
 	relevance: number;
 }> {
+	log("DEBUG", "Keyword search started", { query: query.substring(0, 50), projectId });
+	
 	const queryLower = query.toLowerCase();
 	const queryWords = queryLower.split(/\s+/).filter((w) => w.length > 2);
 	const keyConcepts = queryLower.split(/\s+/).filter((w) => w.length > 4);
@@ -489,6 +604,14 @@ function findRelevantChunksKeyword(
 		const doc = documents.get(c.docId);
 		return doc && (doc as any).projectId === projectId;
 	}) as Array<{ id: string; content: string; docId: string; docName: string }>;
+	
+	log("DEBUG", "Keyword search found chunks", { 
+		projectChunks: projectChunks.length,
+		totalChunks: chunks.size,
+		documents: documents.size,
+		queryWords: queryWords.length,
+		keyConcepts: keyConcepts
+	});
 
 	const scored = projectChunks.map((chunk) => {
 		const contentLower = chunk.content.toLowerCase();
@@ -524,10 +647,17 @@ function findRelevantChunksKeyword(
 		};
 	});
 
-	return scored
+	const results = scored
 		.filter((c) => c.relevance > 0.05)
 		.sort((a, b) => b.relevance - a.relevance)
 		.slice(0, limit);
+	
+	log("INFO", "Keyword search completed", { 
+		results: results.length,
+		topRelevance: results[0]?.relevance || 0
+	});
+	
+	return results;
 }
 
 // Simple embedding using keyword extraction (placeholder for real embeddings)
@@ -1207,6 +1337,17 @@ async function handleApi(req: Request): Promise<Response | null> {
 				updatedAt: new Date().toISOString(),
 			};
 			projects.set(project.id, project);
+			
+			// Also save to SQLite
+			const metadataStore = getMetadataStore();
+			metadataStore.createProject({
+				id: project.id,
+				name: project.name,
+				description: project.description,
+				config: {},
+				createdAt: new Date(project.createdAt),
+				updatedAt: new Date(project.updatedAt),
+			});
 
 			// Initialize knowledge graph for project
 			projectKnowledgeGraphs.set(project.id, {
@@ -1277,6 +1418,53 @@ async function handleApi(req: Request): Promise<Response | null> {
 			return json(project);
 		}
 
+		// DELETE /api/projects/:id
+		if (projectGetMatch && method === "DELETE") {
+			const projectId = projectGetMatch[1];
+			const metadataStore = getMetadataStore();
+			
+			// Check if project exists
+			const project = projects.get(projectId) || metadataStore.getProjectById(projectId);
+			if (!project) {
+				return json({ error: "Project not found" }, 404);
+			}
+			
+			try {
+				// Delete from SQLite (cascades to documents, chunks, sessions)
+				metadataStore.deleteProject(projectId);
+				
+				// Delete from memory
+				projects.delete(projectId);
+				
+				// Delete associated documents from memory
+				const docsToDelete = Array.from(documents.values()).filter(
+					(d: any) => d.projectId === projectId,
+				);
+				for (const doc of docsToDelete) {
+					documents.delete(doc.id);
+					// Delete associated chunks
+					const chunksToDelete = Array.from(chunks.values()).filter(
+						(c: any) => c.docId === doc.id,
+					);
+					for (const chunk of chunksToDelete) {
+						chunks.delete(chunk.id);
+					}
+				}
+				
+				// Clear embeddings
+				clearProjectEmbeddings(projectId);
+				
+				// Delete knowledge graph
+				projectKnowledgeGraphs.delete(projectId);
+				
+				log("INFO", "Project deleted", { projectId });
+				return json({ message: "Project deleted successfully" });
+			} catch (error) {
+				log("ERROR", "Failed to delete project", { projectId, error });
+				return json({ error: "Failed to delete project" }, 500);
+			}
+		}
+
 		// GET /api/projects/:id/documents
 		const projectDocsMatch = pathname.match(/^\/api\/projects\/([^\/]+)\/documents$/);
 		if (projectDocsMatch && method === "GET") {
@@ -1325,10 +1513,33 @@ async function handleApi(req: Request): Promise<Response | null> {
 			log("INFO", "Uploading document", { name: file.name, size: file.size });
 
 			const content = await extractContent(file);
+			const projectId = projectDocsMatch[1];
+			
+			// Ensure project exists in metadata store
+			const metadataStore = getMetadataStore();
+			let dbProject = metadataStore.getProjectById(projectId);
+			if (!dbProject) {
+				const memProject = projects.get(projectId);
+				if (memProject) {
+					metadataStore.createProject({
+						id: memProject.id,
+						name: memProject.name,
+						description: memProject.description,
+						config: {},
+						createdAt: new Date(memProject.createdAt),
+						updatedAt: new Date(memProject.updatedAt),
+					});
+					dbProject = metadataStore.getProjectById(projectId);
+				}
+			}
+			
+			if (!dbProject) {
+				return json({ error: "Project not found" }, 404);
+			}
 
 			const doc = {
 				id: crypto.randomUUID(),
-				projectId: projectDocsMatch[1],
+				projectId: projectId,
 				name: file.name,
 				fileName: file.name,
 				type: file.name.split(".").pop() || "unknown",
@@ -1345,14 +1556,59 @@ async function handleApi(req: Request): Promise<Response | null> {
 			const docChunks = chunkContent(content, doc.id, doc.name);
 			doc.chunkCount = docChunks.length;
 
+			// Store chunks in memory
 			for (const chunk of docChunks) {
 				chunks.set(chunk.id, chunk);
 			}
 
 			documents.set(doc.id, doc);
+			
+			// Save document to SQLite
+			const fileExt = file.name.split(".").pop()?.toLowerCase() || "txt";
+			const docType = 
+				fileExt === "md" || fileExt === "txt" ? DocumentType.TXT :
+				fileExt === "json" ? DocumentType.JSON :
+				fileExt === "yaml" || fileExt === "yml" ? DocumentType.YAML :
+				fileExt === "csv" ? DocumentType.CSV :
+				fileExt === "pdf" ? DocumentType.PDF :
+				fileExt === "docx" ? DocumentType.DOCX :
+				DocumentType.TXT;
+			
+			metadataStore.createDocument({
+				id: doc.id,
+				projectId: doc.projectId,
+				hash: crypto.randomUUID(), // Generate a hash for the file
+				type: docType,
+				fileName: doc.fileName,
+				filePath: null,
+				fileSize: doc.fileSize,
+				metadata: {
+					originalName: file.name,
+					contentType: file.type,
+				},
+				status: "indexed",
+				chunkCount: doc.chunkCount,
+				tokenCount: doc.tokenCount,
+				createdAt: new Date(doc.createdAt),
+				updatedAt: new Date(doc.updatedAt),
+			});
+			
+			// Save chunks to SQLite
+			for (const chunk of docChunks) {
+				metadataStore.createChunk({
+					id: chunk.id,
+					documentId: chunk.docId,
+					projectId: projectId,
+					content: chunk.content,
+					positionStart: 0,
+					positionEnd: chunk.content.length,
+					metadata: {},
+					createdAt: new Date(),
+				});
+			}
 
 			// Update knowledge graph with document entity
-			const kg = getProjectKG(projectDocsMatch[1]);
+			const kg = getProjectKG(projectId);
 			kg.entities.set(doc.name, {
 				id: doc.name,
 				name: doc.name,
@@ -1364,7 +1620,6 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 			// Generate embeddings for new chunks
 			try {
-				const projectId = projectDocsMatch[1];
 				const projectChunks = Array.from(chunks.values()).filter((c: any) => {
 					const d = documents.get(c.docId);
 					return d && (d as any).projectId === projectId;
@@ -1382,7 +1637,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				});
 			}
 
-			log("INFO", "Document indexed", { id: doc.id, chunks: docChunks.length });
+			log("INFO", "Document indexed and saved to SQLite", { id: doc.id, chunks: docChunks.length });
 
 			return json(doc, 201);
 		}
@@ -1483,6 +1738,51 @@ async function handleApi(req: Request): Promise<Response | null> {
 				entities: Array.from(kg.entities.values()),
 				relations: Array.from(kg.relations.values()),
 			});
+		}
+
+		// GET /api/sessions/:id/messages - Get messages for a session
+		const sessionMessagesMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/messages$/);
+		if (sessionMessagesMatch && method === "GET") {
+			const sessionId = sessionMessagesMatch[1];
+			const messages = sessionRepo.getMessagesBySession(sessionId, 100);
+			return json({
+				sessionId,
+				messages: messages.map((m) => ({
+					id: m.id,
+					role: m.role,
+					content: m.content,
+					sources: m.sources,
+					confidence: m.confidence,
+					thinking: m.thinking,
+					mode: m.mode,
+					coverage: m.coverage,
+					relevance: m.relevance,
+					createdAt: m.createdAt,
+				})),
+			});
+		}
+
+		// DELETE /api/sessions/:id - Delete a session
+		const sessionDeleteMatch = pathname.match(/^\/api\/sessions\/([^\/]+)$/);
+		if (sessionDeleteMatch && method === "DELETE") {
+			const sessionId = sessionDeleteMatch[1];
+			
+			// Check if session exists
+			const session = sessionRepo.getSessionById(sessionId);
+			if (!session) {
+				return json({ error: "Session not found" }, 404);
+			}
+			
+			try {
+				// Delete from SQLite (cascades to messages)
+				sessionRepo.deleteSession(sessionId);
+				
+				log("INFO", "Session deleted", { sessionId });
+				return json({ message: "Session deleted successfully" });
+			} catch (error) {
+				log("ERROR", "Failed to delete session", { sessionId, error });
+				return json({ error: "Failed to delete session" }, 500);
+			}
 		}
 
 		// POST /api/query
@@ -2156,23 +2456,27 @@ async function serveStatic(pathname: string): Promise<Response> {
 }
 
 // Start server
-// Load persisted sessions on startup
+// Load persisted data on startup, then start server
+(async () => {
+	// Reload projects from SQLite
+	await reloadProjectsFromSQLite();
+	
+	serve({
+		port: PORT,
+		idleTimeout: 120,
+		async fetch(req) {
+			const url = new URL(req.url);
 
-serve({
-	port: PORT,
-	idleTimeout: 120,
-	async fetch(req) {
-		const url = new URL(req.url);
+			const apiResponse = await handleApi(req);
+			if (apiResponse) return apiResponse;
 
-		const apiResponse = await handleApi(req);
-		if (apiResponse) return apiResponse;
+			return serveStatic(url.pathname);
+		},
+	});
 
-		return serveStatic(url.pathname);
-	},
-});
-
-log("INFO", `RoboRAG server running on port ${PORT}`);
-log("INFO", "Hybrid strategy active", {
-	ratio: HYBRID_CONFIG.ratio,
-	relevanceThreshold: HYBRID_CONFIG.relevanceThresholds.onTopic,
-});
+	log("INFO", `RoboRAG server running on port ${PORT}`);
+	log("INFO", "Hybrid strategy active", {
+		ratio: HYBRID_CONFIG.ratio,
+		relevanceThreshold: HYBRID_CONFIG.relevanceThresholds.onTopic,
+	});
+})();
