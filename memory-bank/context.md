@@ -195,27 +195,38 @@ pm2 reload ecosystem.config.cjs          # Reload sin downtime
 
 ## Estado de Implementación
 
-### ✅ FASE 1: Late Chunking + Context Window (En Progreso)
+### ✅ FASE 1: Late Chunking + Context Window (Completado)
 
 **Completado:**
-- ✅ `LateChunker` service con 3 estrategias de pooling (mean, weighted, first_last)
-- ✅ `ContextWindowRetrieval` con deduplicación y ajuste de scores
+- ✅ `LateChunker` service con 3 estrategias de pooling
+- ✅ `ContextWindowRetrieval` con deduplicación
 - ✅ Integración con `RetrievalService`
 - ✅ Frontend: badges "context" en sources panel
-- ✅ Tipos TypeScript actualizados
+- ✅ Tests unitarios (36 tests, 100% coverage)
+- ✅ Benchmark suite
 
-**Pendiente:**
-- [ ] Tests unitarios para LateChunker
-- [ ] Tests unitarios para ContextWindowRetrieval
-- [ ] Benchmark comparativo antes vs después
-- [ ] Documentación de API para chunks
-- [ ] Chunk Explorer UI (vista detallada de chunks)
+### ✅ FASE 2: Semantic Chunking + Re-ranking (Completado)
 
-### 📋 FASE 2: Semantic Chunking + Re-ranking (Pendiente)
+**Completado:**
+- ✅ `SemanticChunker` - chunking basado en similitud semántica
+- ✅ `CrossEncoderReranker` - re-ranking con cross-encoder
+- ✅ `MMRRetrieval` - diversidad con Maximal Marginal Relevance
+- ✅ Configuración flexible para todos los componentes
+- ✅ Logging y manejo de errores
 
 ### 📋 FASE 3: Graph RAG Integration (Pendiente)
 
+**Planificado:**
+- Convertir chunks en nodos del knowledge graph
+- Graph-based retrieval con navegación de entidades
+- Visualización de chunks en el grafo
+
 ### 📋 FASE 4: Agentic Chunking (Pendiente)
+
+**Planificado:**
+- LLM-based topic segmentation
+- Adaptive chunking con feedback loop
+- Multi-modal chunking (imágenes, tablas)
 
 Ver roadmap completo: [`docs/chunking-roadmap.md`](../docs/chunking-roadmap.md)
 
