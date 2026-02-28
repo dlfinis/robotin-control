@@ -7,6 +7,7 @@
  * - Mistral (mistral-embed) - 1024 dimensions
  */
 
+import { getApiKey, getPreferences } from "../settings/settings-store";
 import { logger, sanitizeForLog } from "../utils/logger";
 
 const COMPONENT = "EmbeddingService";
@@ -33,23 +34,24 @@ export interface EmbeddedChunk {
 let localModel: any = null;
 
 /**
- * Get embedding configuration from environment or use defaults
+ * Get embedding configuration from settings store or use defaults
  */
 export function getEmbeddingConfig(): EmbeddingConfig {
-	const provider = (process.env.EMBEDDING_PROVIDER as EmbeddingProvider) || "local";
+	const prefs = getPreferences();
+	const provider = prefs.embeddingProvider;
 
 	switch (provider) {
 		case "openai":
 			return {
 				provider: "openai",
-				apiKey: process.env.OPENAI_API_KEY,
-				model: process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small",
+				apiKey: getApiKey("embeddingApiKey") || getApiKey("openaiApiKey"),
+				model: prefs.embeddingModel || "text-embedding-3-small",
 				dimensions: 1536,
 			};
 		case "mistral":
 			return {
 				provider: "mistral",
-				apiKey: process.env.MISTRAL_API_KEY,
+				apiKey: getApiKey("embeddingApiKey") || getApiKey("mistralApiKey"),
 				model: "mistral-embed",
 				dimensions: 1024,
 			};

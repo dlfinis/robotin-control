@@ -42,9 +42,20 @@ import {
 	setGlobalPersonality,
 	setSessionPersonality,
 } from "@/core/settings/personality-settings";
+import {
+	getAllSettings,
+	getApiKey,
+	getPreferences,
+	initializeSettingsFromEnv,
+	updateApiKeys,
+	updatePreferences,
+} from "@/core/settings/settings-store";
 import { getMetadataStore } from "@/core/storage/metadata.store";
 import { DEFAULT_PROJECT_CONFIG, DocumentStatus, DocumentType } from "@/models/types";
 import { file, serve } from "bun";
+
+// Initialize runtime settings from environment
+initializeSettingsFromEnv();
 
 const config = getConfig();
 const sessionRepo = getSessionRepository();
@@ -2385,6 +2396,46 @@ async function handleApi(req: Request): Promise<Response | null> {
 					directness: config.directness,
 				},
 				isSessionOverride: sessionType !== null,
+			});
+		}
+
+		// GET /api/settings - Get all runtime settings (API keys masked)
+		if (pathname === "/api/settings" && method === "GET") {
+			return json(getAllSettings());
+		}
+
+		// POST /api/settings/api-keys - Update API keys
+		if (pathname === "/api/settings/api-keys" && method === "POST") {
+			const body = (await req.json()) as {
+				deepseekApiKey?: string;
+				kimiApiKey?: string;
+				mistralApiKey?: string;
+				openaiApiKey?: string;
+				embeddingApiKey?: string;
+			};
+
+			updateApiKeys(body);
+
+			return json({
+				message: "API keys updated",
+				updatedAt: new Date().toISOString(),
+			});
+		}
+
+		// POST /api/settings/preferences - Update model preferences
+		if (pathname === "/api/settings/preferences" && method === "POST") {
+			const body = (await req.json()) as {
+				provider?: "deepseek" | "kimi" | "mistral" | "openai" | "lmstudio";
+				model?: string;
+				embeddingProvider?: "local" | "openai" | "mistral";
+				embeddingModel?: string;
+			};
+
+			updatePreferences(body);
+
+			return json({
+				message: "Preferences updated",
+				preferences: getPreferences(),
 			});
 		}
 
