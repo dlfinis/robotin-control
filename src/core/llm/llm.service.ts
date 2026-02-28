@@ -1,5 +1,5 @@
-import { getConfig } from "../../config";
 import { getLogger } from "../../utils/logger";
+import { getApiKey, getPreferences } from "../settings/settings-store";
 import { type ReasoningAnalysis, getReasoningDetector } from "./reasoning-detector";
 
 const logger = getLogger().child({ module: "LLMService" });
@@ -211,34 +211,41 @@ class OpenAIProvider implements LLMProvider {
  * 5. OpenAI (fallback)
  */
 export class LLMService {
-	private config = getConfig();
 	private providers: LLMProvider[] = [];
 	private thinkingProviders: LLMProvider[] = [];
 	private isInitialized = false;
 	private reasoningDetector = getReasoningDetector();
-	private reasoningMode: ReasoningMode =
-		(process.env.LLM_REASONING_MODE as ReasoningMode) || "auto";
+	private reasoningMode: ReasoningMode = "auto";
 
 	/**
-	 * Initialize all configured providers
+	 * Initialize all configured providers from settings store
 	 */
 	async initialize(): Promise<void> {
-		if (this.isInitialized) return;
+		if (this.isInitialized) {
+			// Re-initialize if settings may have changed
+			this.providers = [];
+			this.thinkingProviders = [];
+		}
 
-		// 1. LM Studio (local)
-		this.providers.push(new LMStudioProvider(this.config.lmStudioHost, this.config.lmStudioModel));
+		const prefs = getPreferences();
+		const apiKeys = {
+			deepseek: getApiKey("deepseekApiKey"),
+			kimi: getApiKey("kimiApiKey"),
+			mistral: getApiKey("mistralApiKey"),
+			openai: getApiKey("openaiApiKey"),
+		};
+
+		// 1. LM Studio (local) - always available
+		this.providers.push(new LMStudioProvider("http://localhost:1234", "local-model"));
 
 		// 2. DeepSeek (if API key configured)
-		if (this.config.deepseekApiKey) {
+		if (apiKeys.deepseek) {
 			const { DeepSeekProvider } = await import("./providers/deepseek.provider");
-			this.providers.push(new DeepSeekProvider(this.config.deepseekApiKey));
+			this.providers.push(new DeepSeekProvider(apiKeys.deepseek));
 
 			// DeepSeek thinking model (R1)
 			try {
-				const thinkingProvider = new DeepSeekProvider(
-					this.config.deepseekApiKey,
-					"deepseek-reasoner",
-				);
+				const thinkingProvider = new DeepSeekProvider(apiKeys.deepseek, "deepseek-reasoner");
 				this.thinkingProviders.push(thinkingProvider);
 			} catch (error) {
 				logger.warn("Failed to initialize DeepSeek thinking model");
@@ -246,20 +253,22 @@ export class LLMService {
 		}
 
 		// 3. Kimi (if API key configured)
-		if (this.config.kimiApiKey) {
+		if (apiKeys.kimi) {
 			const { KimiProvider } = await import("./providers/kimi.provider");
-			this.providers.push(new KimiProvider(this.config.kimiApiKey));
+			this.providers.push(new KimiProvider(apiKeys.kimi));
 		}
 
 		// 4. Mistral (if API key configured)
-		if (this.config.mistralApiKey) {
+		if (apiKeys.mistral) {
 			const { MistralProvider } = await import("./providers/mistral.provider");
-			this.providers.push(new MistralProvider(this.config.mistralApiKey, this.config.mistralModel));
+			this.providers.push(
+				new MistralProvider(apiKeys.mistral, prefs.model || "mistral-small-latest"),
+			);
 		}
 
 		// 5. OpenAI (if API key configured)
-		if (this.config.openaiApiKey) {
-			this.providers.push(new OpenAIProvider(this.config.openaiApiKey, this.config.openaiModel));
+		if (apiKeys.openai) {
+			this.providers.push(new OpenAIProvider(apiKeys.openai, prefs.model || "gpt-3.5-turbo"));
 		}
 
 		this.isInitialized = true;
@@ -271,6 +280,14 @@ export class LLMService {
 			},
 			"LLM providers initialized",
 		);
+	}
+
+	/**
+	 * Re-initialize providers (call after API keys change)
+	 */
+	async reinitialize(): Promise<void> {
+		this.isInitialized = false;
+		await this.initialize();
 	}
 
 	/**

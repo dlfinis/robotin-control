@@ -246,6 +246,7 @@ import ToggleButton from 'primevue/togglebutton';
 import { useToast } from 'primevue/usetoast';
 import { useQueryClient } from '@tanstack/vue-query';
 import { useProjectStore } from '@/stores/projects';
+import { settingsApi } from '@/services/api/settings';
 
 const props = defineProps<{
   sidebarOpen: boolean;
@@ -333,6 +334,22 @@ async function saveSettings() {
   try {
     // Save to localStorage
     localStorage.setItem('roborag_settings', JSON.stringify(settings));
+    
+    // Sync with backend
+    try {
+      await settingsApi.syncSettings({
+        apiUrl: settings.apiUrl,
+        provider: settings.provider,
+        model: settings.model,
+        reasoning: settings.reasoning,
+        theme: settings.theme,
+        embeddingProvider: settings.embeddingProvider,
+        embeddingApiKey: settings.embeddingApiKey,
+      });
+    } catch (syncError) {
+      console.warn('Failed to sync settings with backend:', syncError);
+      // Continue anyway, local settings are saved
+    }
     
     // Apply dark mode based on theme selection
     isDark.value = settings.theme.includes('dark');
