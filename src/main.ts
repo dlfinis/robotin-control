@@ -263,7 +263,7 @@ async function loadExampleProject(): Promise<{
 				createdAt: new Date(doc.createdAt),
 				updatedAt: new Date(doc.updatedAt),
 			});
-			
+
 			// Save chunks to SQLite
 			for (const chunk of docChunks) {
 				metadataStore.createChunk({
@@ -332,14 +332,14 @@ async function loadExampleProject(): Promise<{
 // Reload projects, documents and chunks from SQLite on startup
 async function reloadProjectsFromSQLite(): Promise<void> {
 	log("INFO", "Reloading projects from SQLite...");
-	
+
 	try {
 		const metadataStore = getMetadataStore();
-		
+
 		// Load all projects
 		const allProjects = metadataStore.listProjects();
 		log("INFO", `Found ${allProjects.length} projects in SQLite`);
-		
+
 		for (const project of allProjects) {
 			// Add to memory
 			projects.set(project.id, {
@@ -349,11 +349,11 @@ async function reloadProjectsFromSQLite(): Promise<void> {
 				createdAt: project.createdAt.toISOString(),
 				updatedAt: project.updatedAt.toISOString(),
 			});
-			
+
 			// Load documents for this project
 			const projectDocs = metadataStore.listDocumentsByProject(project.id);
 			log("INFO", `Project ${project.name}: ${projectDocs.length} documents`);
-			
+
 			for (const doc of projectDocs) {
 				documents.set(doc.id, {
 					id: doc.id,
@@ -363,7 +363,7 @@ async function reloadProjectsFromSQLite(): Promise<void> {
 					size: doc.fileSize || 0,
 					createdAt: doc.createdAt.toISOString(),
 				});
-				
+
 				// Load chunks for this document
 				const docChunks = metadataStore.getChunksByDocument(doc.id);
 				for (const chunk of docChunks) {
@@ -376,7 +376,7 @@ async function reloadProjectsFromSQLite(): Promise<void> {
 				}
 				log("DEBUG", `Document ${doc.fileName}: ${docChunks.length} chunks loaded`);
 			}
-			
+
 			// Regenerate embeddings for this project
 			const projectChunks = Array.from(chunks.values()).filter((c: any) => {
 				const doc = documents.get(c.docId);
@@ -387,7 +387,7 @@ async function reloadProjectsFromSQLite(): Promise<void> {
 				docId: string;
 				docName: string;
 			}>;
-			
+
 			if (projectChunks.length > 0) {
 				try {
 					await embedProjectChunks(project.id, projectChunks);
@@ -398,7 +398,7 @@ async function reloadProjectsFromSQLite(): Promise<void> {
 				}
 			}
 		}
-		
+
 		log("INFO", "Projects reload completed", {
 			projects: projects.size,
 			documents: documents.size,
@@ -537,21 +537,21 @@ async function findRelevantChunks(
 	}>
 > {
 	log("DEBUG", "Finding relevant chunks", { query: query.substring(0, 50), projectId, limit });
-	
+
 	// Check if we have embeddings in memory
 	const hasEmbeddings = hasProjectEmbeddings(projectId);
 	const chunksInMemory = Array.from(chunks.values()).filter((c: any) => {
 		const doc = documents.get(c.docId);
 		return doc && (doc as any).projectId === projectId;
 	}).length;
-	
-	log("DEBUG", "Search state", { 
-		hasEmbeddings, 
+
+	log("DEBUG", "Search state", {
+		hasEmbeddings,
 		chunksInMemory,
 		totalDocuments: documents.size,
-		totalChunks: chunks.size 
+		totalChunks: chunks.size,
 	});
-	
+
 	// Try embedding-based search first
 	if (hasEmbeddings) {
 		try {
@@ -595,7 +595,7 @@ function findRelevantChunksKeyword(
 	relevance: number;
 }> {
 	log("DEBUG", "Keyword search started", { query: query.substring(0, 50), projectId });
-	
+
 	const queryLower = query.toLowerCase();
 	const queryWords = queryLower.split(/\s+/).filter((w) => w.length > 2);
 	const keyConcepts = queryLower.split(/\s+/).filter((w) => w.length > 4);
@@ -604,13 +604,13 @@ function findRelevantChunksKeyword(
 		const doc = documents.get(c.docId);
 		return doc && (doc as any).projectId === projectId;
 	}) as Array<{ id: string; content: string; docId: string; docName: string }>;
-	
-	log("DEBUG", "Keyword search found chunks", { 
+
+	log("DEBUG", "Keyword search found chunks", {
 		projectChunks: projectChunks.length,
 		totalChunks: chunks.size,
 		documents: documents.size,
 		queryWords: queryWords.length,
-		keyConcepts: keyConcepts
+		keyConcepts: keyConcepts,
 	});
 
 	const scored = projectChunks.map((chunk) => {
@@ -651,12 +651,12 @@ function findRelevantChunksKeyword(
 		.filter((c) => c.relevance > 0.05)
 		.sort((a, b) => b.relevance - a.relevance)
 		.slice(0, limit);
-	
-	log("INFO", "Keyword search completed", { 
+
+	log("INFO", "Keyword search completed", {
 		results: results.length,
-		topRelevance: results[0]?.relevance || 0
+		topRelevance: results[0]?.relevance || 0,
 	});
-	
+
 	return results;
 }
 
@@ -1337,7 +1337,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				updatedAt: new Date().toISOString(),
 			};
 			projects.set(project.id, project);
-			
+
 			// Also save to SQLite
 			const metadataStore = getMetadataStore();
 			metadataStore.createProject({
@@ -1422,20 +1422,20 @@ async function handleApi(req: Request): Promise<Response | null> {
 		if (projectGetMatch && method === "DELETE") {
 			const projectId = projectGetMatch[1];
 			const metadataStore = getMetadataStore();
-			
+
 			// Check if project exists
 			const project = projects.get(projectId) || metadataStore.getProjectById(projectId);
 			if (!project) {
 				return json({ error: "Project not found" }, 404);
 			}
-			
+
 			try {
 				// Delete from SQLite (cascades to documents, chunks, sessions)
 				metadataStore.deleteProject(projectId);
-				
+
 				// Delete from memory
 				projects.delete(projectId);
-				
+
 				// Delete associated documents from memory
 				const docsToDelete = Array.from(documents.values()).filter(
 					(d: any) => d.projectId === projectId,
@@ -1443,20 +1443,18 @@ async function handleApi(req: Request): Promise<Response | null> {
 				for (const doc of docsToDelete) {
 					documents.delete(doc.id);
 					// Delete associated chunks
-					const chunksToDelete = Array.from(chunks.values()).filter(
-						(c: any) => c.docId === doc.id,
-					);
+					const chunksToDelete = Array.from(chunks.values()).filter((c: any) => c.docId === doc.id);
 					for (const chunk of chunksToDelete) {
 						chunks.delete(chunk.id);
 					}
 				}
-				
+
 				// Clear embeddings
 				clearProjectEmbeddings(projectId);
-				
+
 				// Delete knowledge graph
 				projectKnowledgeGraphs.delete(projectId);
-				
+
 				log("INFO", "Project deleted", { projectId });
 				return json({ message: "Project deleted successfully" });
 			} catch (error) {
@@ -1514,7 +1512,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 			const content = await extractContent(file);
 			const projectId = projectDocsMatch[1];
-			
+
 			// Ensure project exists in metadata store
 			const metadataStore = getMetadataStore();
 			let dbProject = metadataStore.getProjectById(projectId);
@@ -1532,7 +1530,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 					dbProject = metadataStore.getProjectById(projectId);
 				}
 			}
-			
+
 			if (!dbProject) {
 				return json({ error: "Project not found" }, 404);
 			}
@@ -1562,18 +1560,24 @@ async function handleApi(req: Request): Promise<Response | null> {
 			}
 
 			documents.set(doc.id, doc);
-			
+
 			// Save document to SQLite
 			const fileExt = file.name.split(".").pop()?.toLowerCase() || "txt";
-			const docType = 
-				fileExt === "md" || fileExt === "txt" ? DocumentType.TXT :
-				fileExt === "json" ? DocumentType.JSON :
-				fileExt === "yaml" || fileExt === "yml" ? DocumentType.YAML :
-				fileExt === "csv" ? DocumentType.CSV :
-				fileExt === "pdf" ? DocumentType.PDF :
-				fileExt === "docx" ? DocumentType.DOCX :
-				DocumentType.TXT;
-			
+			const docType =
+				fileExt === "md" || fileExt === "txt"
+					? DocumentType.TXT
+					: fileExt === "json"
+						? DocumentType.JSON
+						: fileExt === "yaml" || fileExt === "yml"
+							? DocumentType.YAML
+							: fileExt === "csv"
+								? DocumentType.CSV
+								: fileExt === "pdf"
+									? DocumentType.PDF
+									: fileExt === "docx"
+										? DocumentType.DOCX
+										: DocumentType.TXT;
+
 			metadataStore.createDocument({
 				id: doc.id,
 				projectId: doc.projectId,
@@ -1592,7 +1596,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				createdAt: new Date(doc.createdAt),
 				updatedAt: new Date(doc.updatedAt),
 			});
-			
+
 			// Save chunks to SQLite
 			for (const chunk of docChunks) {
 				metadataStore.createChunk({
@@ -1766,17 +1770,17 @@ async function handleApi(req: Request): Promise<Response | null> {
 		const sessionDeleteMatch = pathname.match(/^\/api\/sessions\/([^\/]+)$/);
 		if (sessionDeleteMatch && method === "DELETE") {
 			const sessionId = sessionDeleteMatch[1];
-			
+
 			// Check if session exists
 			const session = sessionRepo.getSessionById(sessionId);
 			if (!session) {
 				return json({ error: "Session not found" }, 404);
 			}
-			
+
 			try {
 				// Delete from SQLite (cascades to messages)
 				sessionRepo.deleteSession(sessionId);
-				
+
 				log("INFO", "Session deleted", { sessionId });
 				return json({ message: "Session deleted successfully" });
 			} catch (error) {
@@ -2460,7 +2464,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 (async () => {
 	// Reload projects from SQLite
 	await reloadProjectsFromSQLite();
-	
+
 	serve({
 		port: PORT,
 		idleTimeout: 120,

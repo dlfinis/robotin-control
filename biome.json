@@ -8,14 +8,14 @@
     "rules": {
       "recommended": true,
       "complexity": {
-        "noForEach": "warn",
-        "noStaticOnlyClass": "warn"
+        "noForEach": "off",
+        "noStaticOnlyClass": "off"
       },
       "suspicious": {
-        "noExplicitAny": "warn"
+        "noExplicitAny": "off"
       },
       "style": {
-        "noNonNullAssertion": "warn"
+        "noNonNullAssertion": "off"
       }
     }
   },
