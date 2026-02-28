@@ -27,6 +27,14 @@
     },
     "types": ["bun-types"]
   },
-  "include": ["src/**/*"],
+  "include": [
+    "src/main.ts",
+    "src/config/**/*",
+    "src/core/repositories/**/*",
+    "src/core/settings/**/*",
+    "src/core/storage/**/*",
+    "src/core/utils/**/*",
+    "src/models/**/*"
+  ],
   "exclude": ["node_modules", "dist", "data"]
 }

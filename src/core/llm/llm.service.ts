@@ -42,7 +42,7 @@ export interface LLMResponse {
 	content: string;
 	tokensUsed?: number;
 	model: string;
-	provider: "lmstudio" | "deepseek" | "kimi" | "openai";
+	provider: "lmstudio" | "deepseek" | "kimi" | "openai" | "mistral";
 }
 
 /**

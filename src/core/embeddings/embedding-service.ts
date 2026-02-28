@@ -223,11 +223,11 @@ async function generateOpenAIEmbedding(text: string, cfg: EmbeddingConfig): Prom
 	});
 
 	if (!response.ok) {
-		const error = await response.json();
+		const error = (await response.json()) as { error?: { message?: string } };
 		throw new Error(`OpenAI API error: ${error.error?.message || response.statusText}`);
 	}
 
-	const data = await response.json();
+	const data = (await response.json()) as { data: Array<{ embedding: number[] }> };
 	return data.data[0].embedding;
 }
 
@@ -252,11 +252,11 @@ async function generateMistralEmbedding(text: string, cfg: EmbeddingConfig): Pro
 	});
 
 	if (!response.ok) {
-		const error = await response.json();
+		const error = (await response.json()) as { message?: string };
 		throw new Error(`Mistral API error: ${error.message || response.statusText}`);
 	}
 
-	const data = await response.json();
+	const data = (await response.json()) as { data: Array<{ embedding: number[] }> };
 	return data.data[0].embedding;
 }
 
@@ -347,7 +347,9 @@ export async function generateEmbeddingCached(
 	// Manage cache size
 	if (embeddingCache.size >= MAX_CACHE_SIZE) {
 		const firstKey = embeddingCache.keys().next().value;
-		embeddingCache.delete(firstKey);
+		if (firstKey) {
+			embeddingCache.delete(firstKey);
+		}
 	}
 
 	embeddingCache.set(cacheKey, embedding);

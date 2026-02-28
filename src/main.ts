@@ -43,7 +43,7 @@ import {
 	setSessionPersonality,
 } from "@/core/settings/personality-settings";
 import { getMetadataStore } from "@/core/storage/metadata.store";
-import { DocumentType, DocumentStatus, DEFAULT_PROJECT_CONFIG } from "@/models/types";
+import { DEFAULT_PROJECT_CONFIG, DocumentStatus, DocumentType } from "@/models/types";
 import { file, serve } from "bun";
 
 const config = getConfig();
@@ -78,6 +78,7 @@ const logs: any[] = [];
 const logClients = new Set<ReadableStreamDefaultController>();
 
 // In-memory cache for active sessions (messages loaded on demand)
+const activeSessions = new Map<string, any>();
 
 /**
  * Delete a session from SQLite
@@ -1240,10 +1241,12 @@ REGLAS:
 		systemPrompt = buildHybridSystemPrompt(context, docNames, coverage, sessionId);
 	}
 
-	const messages = [
-		{ role: "system" as const, content: systemPrompt },
-		...history.slice(-4),
-		{ role: "user" as const, content: query },
+	const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+		{ role: "system", content: systemPrompt },
+		...history
+			.slice(-4)
+			.map((m) => ({ role: m.role as "user" | "assistant" | "system", content: m.content })),
+		{ role: "user", content: query },
 	];
 
 	try {
