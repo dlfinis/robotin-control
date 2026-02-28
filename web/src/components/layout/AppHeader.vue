@@ -491,7 +491,7 @@ onMounted(() => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
 }
 
 /* Settings Dialog Styles */

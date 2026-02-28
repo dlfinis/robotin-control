@@ -161,7 +161,9 @@ function handleDisabledClick(_route: any) {
 
 .sidebar-footer {
   padding: 1rem;
-  border-top: 1px solid var(--surface-border);
+  border-top: 2px solid var(--surface-border);
+  background-color: var(--surface-card);
+  flex-shrink: 0;
 }
 
 .project-selector {

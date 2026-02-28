@@ -218,12 +218,13 @@
             <div class="input-actions">
               <!-- Personality Button -->
               <Button
-                :icon="currentPersonalityIcon"
                 class="personality-btn"
                 :class="`personality-${selectedPersonality}`"
                 v-tooltip="`Personalidad: ${currentPersonalityName}`"
                 @click="showPersonalityDialog = true"
-              />
+              >
+                <span class="personality-emoji">{{ currentPersonalityIcon }}</span>
+              </Button>
               <!-- Inference Level Selector -->
               <Select
                 v-model="selectedInferenceLevel"
@@ -1158,8 +1159,8 @@ function truncate(text: string | undefined, length: number): string {
   gap: 0.5rem;
   align-items: center;
   position: absolute;
-  right: 0.5rem;
-  bottom: 0.35rem;
+  right: 0.75rem;
+  bottom: 0.5rem;
   z-index: 10;
 }
 
@@ -1207,10 +1208,18 @@ function truncate(text: string | undefined, length: number): string {
   font-size: 1.1rem !important;
   padding: 0 !important;
   transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .personality-btn:hover {
   transform: scale(1.05);
+}
+
+.personality-emoji {
+  font-size: 1.1rem;
+  line-height: 1;
 }
 
 /* Personality-specific button colors */
