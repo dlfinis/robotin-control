@@ -43,7 +43,7 @@ import {
 	setSessionPersonality,
 } from "@/core/settings/personality-settings";
 import { getMetadataStore } from "@/core/storage/metadata.store";
-import { DocumentType } from "@/models/types";
+import { DocumentType, DocumentStatus, DEFAULT_PROJECT_CONFIG } from "@/models/types";
 import { file, serve } from "bun";
 
 const config = getConfig();
@@ -189,7 +189,7 @@ async function loadExampleProject(): Promise<{
 		id: projectId,
 		name: project.name,
 		description: project.description,
-		config: {},
+		config: DEFAULT_PROJECT_CONFIG,
 		createdAt: new Date(),
 		updatedAt: new Date(),
 	});
@@ -224,7 +224,7 @@ async function loadExampleProject(): Promise<{
 				size: content.length,
 				fileSize: content.length,
 				contentPreview: `${content.substring(0, 200)}...`,
-				status: "indexed",
+				status: DocumentStatus.INDEXED,
 				chunkCount: 0,
 				tokenCount: Math.ceil(content.length / 4),
 				createdAt: new Date().toISOString(),
@@ -257,7 +257,7 @@ async function loadExampleProject(): Promise<{
 					lineCount: content.split("\n").length,
 					hasFrontmatter: content.startsWith("---"),
 				},
-				status: "indexed",
+				status: DocumentStatus.INDEXED,
 				chunkCount: doc.chunkCount,
 				tokenCount: doc.tokenCount,
 				createdAt: new Date(doc.createdAt),
@@ -273,7 +273,10 @@ async function loadExampleProject(): Promise<{
 					content: chunk.content,
 					positionStart: 0,
 					positionEnd: chunk.content.length,
-					metadata: {},
+					metadata: {
+						type: "paragraph",
+						weight: 1.0,
+					},
 					createdAt: new Date(),
 				});
 			}
@@ -1328,7 +1331,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 		// POST /api/projects
 		if (pathname === "/api/projects" && method === "POST") {
-			const body = await req.json();
+			const body = (await req.json()) as { name: string; description?: string };
 			const project = {
 				id: crypto.randomUUID(),
 				name: body.name,
@@ -1344,7 +1347,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				id: project.id,
 				name: project.name,
 				description: project.description,
-				config: {},
+				config: DEFAULT_PROJECT_CONFIG,
 				createdAt: new Date(project.createdAt),
 				updatedAt: new Date(project.updatedAt),
 			});
@@ -1523,7 +1526,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 						id: memProject.id,
 						name: memProject.name,
 						description: memProject.description,
-						config: {},
+						config: DEFAULT_PROJECT_CONFIG,
 						createdAt: new Date(memProject.createdAt),
 						updatedAt: new Date(memProject.updatedAt),
 					});
@@ -1544,7 +1547,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 				size: file.size,
 				fileSize: file.size,
 				contentPreview: `${content.substring(0, 200)}...`,
-				status: "indexed",
+				status: DocumentStatus.INDEXED,
 				chunkCount: 0,
 				tokenCount: Math.ceil(content.length / 4),
 				createdAt: new Date().toISOString(),
@@ -1584,13 +1587,14 @@ async function handleApi(req: Request): Promise<Response | null> {
 				hash: crypto.randomUUID(), // Generate a hash for the file
 				type: docType,
 				fileName: doc.fileName,
-				filePath: null,
+				filePath: undefined,
 				fileSize: doc.fileSize,
 				metadata: {
-					originalName: file.name,
-					contentType: file.type,
+					encoding: "utf-8",
+					lineCount: content.split("\n").length,
+					hasFrontmatter: content.startsWith("---"),
 				},
-				status: "indexed",
+				status: DocumentStatus.INDEXED,
 				chunkCount: doc.chunkCount,
 				tokenCount: doc.tokenCount,
 				createdAt: new Date(doc.createdAt),
@@ -1606,7 +1610,10 @@ async function handleApi(req: Request): Promise<Response | null> {
 					content: chunk.content,
 					positionStart: 0,
 					positionEnd: chunk.content.length,
-					metadata: {},
+					metadata: {
+						type: "paragraph",
+						weight: 1.0,
+					},
 					createdAt: new Date(),
 				});
 			}
@@ -1660,7 +1667,11 @@ async function handleApi(req: Request): Promise<Response | null> {
 		// POST /api/projects/:id/sessions - Create a new session for a project
 		if (projectSessionsMatch && method === "POST") {
 			const projectId = projectSessionsMatch[1];
-			const body = await req.json();
+			const body = (await req.json()) as {
+				name?: string;
+				personality?: string;
+				inferenceLevel?: string;
+			};
 			const { name, personality, inferenceLevel } = body;
 
 			// Ensure project exists in metadata store for FK constraint
@@ -1675,7 +1686,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 						id: memProject.id,
 						name: memProject.name,
 						description: memProject.description,
-						config: {},
+						config: DEFAULT_PROJECT_CONFIG,
 						createdAt: new Date(memProject.createdAt),
 						updatedAt: new Date(memProject.updatedAt),
 					});
@@ -2167,7 +2178,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 		// POST /api/debug/search - Test embedding search with details
 		if (pathname === "/api/debug/search" && method === "POST") {
-			const body = await req.json();
+			const body = (await req.json()) as { query: string; projectId: string; topK?: number };
 			const { query, projectId, topK = 5 } = body;
 
 			if (!query || !projectId) {
@@ -2211,7 +2222,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 		// POST /api/settings/inference - Set global inference level
 		if (pathname === "/api/settings/inference" && method === "POST") {
-			const body = await req.json();
+			const body = (await req.json()) as { level: string };
 			const { level } = body;
 
 			if (!level || !["strict", "balanced", "creative"].includes(level)) {
@@ -2232,7 +2243,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		const sessionInferenceMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/inference$/);
 		if (sessionInferenceMatch && method === "POST") {
 			let sessionId = sessionInferenceMatch[1];
-			const body = await req.json();
+			const body = (await req.json()) as { level: string };
 			const { level } = body;
 
 			if (!level || !["strict", "balanced", "creative"].includes(level)) {
@@ -2295,7 +2306,6 @@ async function handleApi(req: Request): Promise<Response | null> {
 				global: getGlobalPersonality(),
 				current: {
 					type: currentConfig.type,
-					name: currentConfig.name,
 					...getPersonalityInfo(currentConfig.type),
 				},
 				presets,
@@ -2304,7 +2314,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 
 		// POST /api/settings/personality - Set global personality
 		if (pathname === "/api/settings/personality" && method === "POST") {
-			const body = await req.json();
+			const body = (await req.json()) as { type: string; customConfig?: any };
 			const { type, customConfig } = body;
 
 			if (!type || !["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)) {
@@ -2325,7 +2335,7 @@ async function handleApi(req: Request): Promise<Response | null> {
 		const sessionPersonalityMatch = pathname.match(/^\/api\/sessions\/([^\/]+)\/personality$/);
 		if (sessionPersonalityMatch && method === "POST") {
 			let sessionId = sessionPersonalityMatch[1];
-			const body = await req.json();
+			const body = (await req.json()) as { type: string; customConfig?: any };
 			const { type, customConfig } = body;
 
 			if (!type || !["alfred", "tars", "guide", "jarvis", "kitt", "custom"].includes(type)) {
@@ -2363,7 +2373,6 @@ async function handleApi(req: Request): Promise<Response | null> {
 			return json({
 				sessionId,
 				type: config.type,
-				name: config.name,
 				...getPersonalityInfo(config.type),
 				traits: {
 					formality: config.formality,
