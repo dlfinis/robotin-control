@@ -147,10 +147,18 @@
                     v-for="(source, idx) in getUniqueSources(message.sources)" 
                     :key="source.documentId || idx"
                     class="source-item"
+                    :class="{ 'context-chunk': source.isContextChunk }"
                   >
                     <div class="source-header">
                       <span class="source-number">[{{ idx + 1 }}]</span>
                       <span class="source-name" :title="source.documentName || 'Unknown'">{{ source.documentName || 'Unknown document' }}</span>
+                      <Tag 
+                        v-if="source.isContextChunk"
+                        value="context"
+                        severity="info"
+                        class="context-badge"
+                        v-tooltip="`Context chunk ${source.contextDistance && source.contextDistance > 0 ? '+' : ''}${source.contextDistance} from primary`"
+                      />
                       <Tag 
                         :value="`${Math.round((source.relevance || 0) * 100)}%`"
                         :severity="getRelevanceSeverity(source.relevance || 0)"
@@ -1056,6 +1064,21 @@ function truncate(text: string | undefined, length: number): string {
 
 .source-relevance {
   font-size: 0.7rem;
+}
+
+.context-badge {
+  font-size: 0.65rem;
+  margin-right: 0.25rem;
+}
+
+.source-item.context-chunk {
+  background-color: var(--blue-50);
+  border-color: var(--blue-200);
+  opacity: 0.9;
+}
+
+.source-item.context-chunk .source-number {
+  color: var(--blue-500);
 }
 
 .source-content {

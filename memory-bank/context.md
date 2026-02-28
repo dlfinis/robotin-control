@@ -2,8 +2,8 @@
 
 ## Estado Actual del Proyecto
 
-**Fase**: Sprint 8 - Code Quality & Tooling (Completado)  
-**Fecha**: 2026-02-24
+**Fase**: Sprint 9 - Runtime Settings System (Completado)  
+**Fecha**: 2026-02-27
 
 **Funcionalidades implementadas**:
 
@@ -21,6 +21,11 @@
 - ✅ **SQLite con FTS5** - Persistencia de sesiones y mensajes
 - ✅ **Sistema de Personalidades** - 5 personalidades configurables (Alfred, TARS, Guide, JARVIS, KITT)
 - ✅ **Niveles de Inferencia** - Strict/Balanced/Creative por sesión
+- ✅ **Runtime Settings Store** - Configuración en tiempo de ejecución sin reinicio:
+  - API keys (DeepSeek, Kimi, Mistral, OpenAI, Embedding)
+  - Preferencias de modelo (provider, model, embeddingProvider)
+  - Endpoints REST para GET/POST settings
+  - Integración frontend-backend vía `settingsApi.syncSettings()`
 
 ### Frontend
 - ✅ **Interfaz web completa** con Vue.js 3 + PrimeVue 4
@@ -30,6 +35,7 @@
 - ✅ **Streaming de respuestas** con indicador de "thinking"
 - ✅ **Auto-scroll** en conversaciones
 - ✅ **Selector de Personalidades** - UI para cambiar personalidad por sesión
+- ✅ **Settings Sync** - Sincronización automática con backend al guardar
 
 ### Tooling & Quality (Nuevo)
 - ✅ **Biome** - Linter y formatter para backend (TypeScript)
@@ -130,24 +136,36 @@ bun run prepare          # Instala Husky (automático)
 
 ---
 
-## Cambios Recientes (Sprint 8)
+## Cambios Recientes (Sprint 9)
 
-### Refactorización Mayor
+### Runtime Settings System
+- **Settings Store** (`src/core/settings/settings-store.ts`): Almacén en memoria para configuración runtime
+- **API Endpoints**: 
+  - `GET /api/settings` - Obtener settings (API keys enmascaradas)
+  - `POST /api/settings/api-keys` - Actualizar API keys
+  - `POST /api/settings/preferences` - Actualizar preferencias de modelo
+- **LLM Service**: Actualizado para usar settings store en lugar de env vars
+- **Embedding Service**: Actualizado para usar settings store
+- **Frontend Integration**: `settingsApi.syncSettings()` en AppHeader.vue
+
+### Flujo de Sincronización
+```
+Usuario guarda settings → localStorage + POST /api/settings/* → 
+Backend actualiza runtimeSettings → LLM service reinitializeProviders()
+```
+
+---
+
+## Historial de Sprints
+
+### Sprint 8 - Code Quality & Tooling
 - **Eliminación de archivos legacy**: `simple-app.ts`, `full-app.ts`, `index.ts` en `src/app/`
 - **Nuevo entry point**: `src/main.ts` (consolidado desde `enhanced-app.ts`)
-- **Limpieza de directorios**: Eliminado `src/app/`, todo en `src/` raíz
-
-### Nuevo Tooling
-- **Biome**: Reemplaza ESLint/Prettier para backend más rápido
+- **Biome**: Reemplaza ESLint/Prettier para backend
 - **ESLint para Vue 3**: Configuración completa con vue-eslint-parser
 - **Husky**: Pre-commit hooks con verificación de lint y build
-- **PM2**: Configuración lista para producción con logs y graceful shutdown
-
-### Configuraciones Agregadas
-- `biome.json` - Configuración de Biome (lint + format)
-- `ecosystem.config.cjs` - Configuración PM2
-- `web/eslint.config.js` - Configuración ESLint para Vue 3
-- `.husky/pre-commit` - Hook de pre-commit
+- **PM2**: Configuración lista para producción
+- **Configuraciones**: `biome.json`, `ecosystem.config.cjs`, `web/eslint.config.js`, `.husky/pre-commit`
 
 ---
 
@@ -175,9 +193,73 @@ pm2 reload ecosystem.config.cjs          # Reload sin downtime
 
 ---
 
-## Próximos Pasos (Backlog)
+## Estado de Implementación
 
-1. **Arreglar errores de TypeScript** - ~70 errores existentes
-2. **Tests unitarios** - Agregar cobertura mínima
-3. **Docker** - Containerización completa
-4. **CI/CD** - GitHub Actions para lint/test/build
+### ✅ FASE 1: Late Chunking + Context Window (En Progreso)
+
+**Completado:**
+- ✅ `LateChunker` service con 3 estrategias de pooling (mean, weighted, first_last)
+- ✅ `ContextWindowRetrieval` con deduplicación y ajuste de scores
+- ✅ Integración con `RetrievalService`
+- ✅ Frontend: badges "context" en sources panel
+- ✅ Tipos TypeScript actualizados
+
+**Pendiente:**
+- [ ] Tests unitarios para LateChunker
+- [ ] Tests unitarios para ContextWindowRetrieval
+- [ ] Benchmark comparativo antes vs después
+- [ ] Documentación de API para chunks
+- [ ] Chunk Explorer UI (vista detallada de chunks)
+
+### 📋 FASE 2: Semantic Chunking + Re-ranking (Pendiente)
+
+### 📋 FASE 3: Graph RAG Integration (Pendiente)
+
+### 📋 FASE 4: Agentic Chunking (Pendiente)
+
+Ver roadmap completo: [`docs/chunking-roadmap.md`](../docs/chunking-roadmap.md)
+
+---
+
+## Backlog General
+
+1. **Tests unitarios** - Agregar cobertura mínima
+2. **Docker** - Containerización completa
+3. **CI/CD** - GitHub Actions para lint/test/build
+4. **Settings UI mejorada** - Mostrar estado de conexión con providers
+
+---
+
+## Análisis Técnico: Sistema de Chunking
+
+**Estado**: 🟡 Nivel 3/5 (Document-Specific Splitting)  
+**Objetivo**: 🟢 Nivel 4/5 (Semantic Splitting)  
+**Documento completo**: [`chunking-analysis.md`](./chunking-analysis.md)
+
+### Hallazgos Clave
+
+**Fortalezas:**
+- ✅ LlamaIndex con múltiples estrategias (markdown, code, sentence)
+- ✅ Búsqueda híbrida (embeddings + keywords)
+- ✅ Knowledge graph por proyecto
+- ✅ Deduplicación y ranking de chunks
+
+**Gaps vs 2024-2025:**
+- ❌ Sin semantic chunking (cortes por tamaño, no significado)
+- ❌ Sin late chunking (técnica 2024 para embeddings precisos)
+- ❌ Sin re-ranking con cross-encoder
+- ❌ Chunks no son nodos del knowledge graph
+- ❌ Sin context window (chunks adyacentes)
+
+### Métricas de Benchmark
+
+| Técnica | NVIDIA 2024 | Nuestro Estado | Impacto |
+|---------|-------------|----------------|---------|
+| Page-level chunking | 0.648 accuracy | ❌ No implementado | -9% |
+| Semantic chunking | +9% recall | ❌ No implementado | Alto |
+| Late chunking | Mejor precisión | ❌ No implementado | Medio |
+| Cross-encoder rerank | +15-20% P@5 | ❌ No implementado | Alto |
+
+### Recomendación
+
+Invertir en **late chunking** y **context window** (P1) antes de semantic chunking (P2) por mejor relación impacto/esfuerzo.

@@ -9,6 +9,10 @@ export interface Source {
   documentName: string;
   content: string;
   relevance: number;
+  // Context window fields
+  isContextChunk?: boolean;
+  primaryChunkId?: string;
+  contextDistance?: number;
 }
 
 export interface Message {

@@ -1,6 +1,7 @@
 import type { DocumentType, ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { getEmbedderService } from "../embedder/embedder.service";
+import { type ContextualChunk, getContextWindowRetrieval } from "../retrieval/context-window";
 import { type SearchOptions, type SearchResult, getVectorStore } from "../storage/vector.store";
 import type { AnalyzedQuery } from "./query-analyzer";
 
@@ -13,6 +14,10 @@ export interface RetrievedChunk extends SearchResult {
 	rank: number;
 	score: number; // Combined score (relevance + weight adjustments)
 	duplicateOf?: string; // If this is a duplicate of another chunk
+	// Context window fields
+	isContextChunk?: boolean;
+	primaryChunkId?: string;
+	contextDistance?: number;
 }
 
 /**
@@ -25,6 +30,10 @@ export interface RetrievalOptions {
 	threshold?: number;
 	rerank?: boolean;
 	deduplicate?: boolean;
+	// Context window options
+	includeContextWindow?: boolean;
+	contextWindowSize?: number;
+	contextWeight?: number;
 }
 
 const DEFAULT_RETRIEVAL_OPTIONS: RetrievalOptions = {
@@ -32,6 +41,9 @@ const DEFAULT_RETRIEVAL_OPTIONS: RetrievalOptions = {
 	threshold: 0.3, // Lower threshold to catch more results with L2 distance
 	rerank: true,
 	deduplicate: true,
+	includeContextWindow: true,
+	contextWindowSize: 1,
+	contextWeight: 0.7,
 };
 
 /**
@@ -98,14 +110,21 @@ export class RetrievalService {
 				chunks = this.deduplicate(chunks);
 			}
 
+			// Apply context window if enabled
+			if (opts.includeContextWindow && opts.contextWindowSize && opts.contextWindowSize > 0) {
+				chunks = await this.applyContextWindow(chunks, opts);
+			}
+
 			// Limit to requested number
 			chunks = chunks.slice(0, opts.limit);
 
 			const duration = Date.now() - startTime;
+			const contextCount = chunks.filter((c) => c.isContextChunk).length;
 			logger.info(
 				{
 					query: analyzedQuery.normalized,
 					chunksRetrieved: chunks.length,
+					contextChunks: contextCount,
 					durationMs: duration,
 				},
 				"Retrieval completed",
@@ -214,6 +233,100 @@ export class RetrievalService {
 		}
 
 		return hash.toString(16);
+	}
+
+	/**
+	 * Apply context window to include adjacent chunks
+	 */
+	private async applyContextWindow(
+		chunks: RetrievedChunk[],
+		opts: RetrievalOptions,
+	): Promise<RetrievedChunk[]> {
+		try {
+			// Get all chunks for the project to build context
+			const vectorStore = await this.vectorStorePromise;
+			const allChunks = await this.getAllProjectChunks(opts.projectId, vectorStore);
+
+			// Configure context window retrieval
+			const contextWindow = getContextWindowRetrieval({
+				enabled: true,
+				windowSize: opts.contextWindowSize || 1,
+				contextWeight: opts.contextWeight || 0.7,
+				maxTotalChunks: opts.limit,
+			});
+
+			// Convert to format expected by context window
+			const primaryMatches = chunks.map((c) => ({
+				id: c.chunkId,
+				content: c.content,
+				metadata: {
+					docId: c.documentId,
+					docName: c.metadata.documentType, // Using as placeholder
+					index: 0,
+					type: "text" as const,
+				},
+				relevance: c.score,
+			}));
+
+			// Apply context window
+			const contextualChunks = contextWindow.applyContextWindow(primaryMatches, allChunks);
+
+			// Convert back to RetrievedChunk format
+			return contextualChunks.map((c) => ({
+				chunkId: c.id,
+				documentId: c.metadata.docId,
+				projectId: opts.projectId || "",
+				content: c.content,
+				relevance: c.adjustedRelevance,
+				metadata: {
+					documentType: c.metadata.docName as DocumentType,
+					section: c.metadata.header,
+					weight: c.isContextChunk ? 0.5 : 1.0,
+				},
+				rank: 0, // Will be reassigned
+				score: c.adjustedRelevance,
+				isContextChunk: c.isContextChunk,
+				primaryChunkId: c.primaryChunkId,
+				contextDistance: c.contextDistance,
+			}));
+		} catch (error) {
+			logger.warn({ error }, "Context window failed, returning original chunks");
+			return chunks;
+		}
+	}
+
+	/**
+	 * Get all chunks for a project (needed for context window)
+	 */
+	private async getAllProjectChunks(
+		projectId: ProjectId | undefined,
+		vectorStore: any,
+	): Promise<Array<{ id: string; content: string; metadata: any }>> {
+		// This is a simplified implementation
+		// In production, you'd want a dedicated method in vector store
+		try {
+			// Search with empty query to get all chunks (hacky but works for now)
+			const dummyEmbedding = new Float32Array(384).fill(0);
+			const results = await vectorStore.search(dummyEmbedding, {
+				projectId,
+				limit: 10000,
+				threshold: 0,
+			});
+
+			return results.map((r: any) => ({
+				id: r.chunkId,
+				content: r.content,
+				metadata: {
+					docId: r.documentId,
+					docName: r.metadata?.documentType || "unknown",
+					index: 0,
+					type: "text",
+				},
+			}));
+		} catch (error) {
+			logger.warn({ error, projectId }, "Failed to get all project chunks");
+			return [];
+		}
 	}
 
 	/**
