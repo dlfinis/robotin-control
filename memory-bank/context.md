@@ -46,7 +46,7 @@
 - ✅ **Selector de Personalidades** - UI para cambiar personalidad por sesión
 - ✅ **Settings Sync** - Sincronización automática con backend al guardar
 
-### Tooling & Quality (Nuevo)
+### Tooling & Quality
 - ✅ **Biome** - Linter y formatter para backend (TypeScript)
 - ✅ **ESLint** - Linter para frontend (Vue 3 + TypeScript)
 - ✅ **Husky** - Git hooks para pre-commit
@@ -74,15 +74,25 @@
 ```
 /opt/develop/main/robotin-control/
 ├── src/
-│   ├── main.ts                     # ⭐ Entry point único (antes enhanced-app.ts)
+│   ├── main.ts                     # Entry point
 │   ├── api/                        # API modular (Hono)
 │   │   ├── server.ts
 │   │   └── routes/
 │   ├── core/
-│   │   ├── chunking/               # LlamaIndex + Unstructured
+│   │   ├── chunking/               # LlamaIndex + Unstructured + Late Chunking
 │   │   ├── embeddings/             # Embeddings service
+│   │   ├── knowledge/              # ⭐ NEW: Knowledge Inference & Reasoning
+│   │   │   ├── knowledge-inferencer.ts
+│   │   │   ├── content-analyzer.ts
+│   │   │   ├── knowledge-generator.ts
+│   │   │   ├── reasoning-engine.ts
+│   │   │   ├── document-relationships.ts
+│   │   │   ├── knowledge-integration.ts
+│   │   │   └── index.ts
 │   │   ├── llm/                    # LLM providers + personalidades
 │   │   ├── repositories/           # SQLite repositories
+│   │   ├── retrieval/              # Retrieval services + Context Window
+│   │   ├── settings/               # Runtime settings store
 │   │   └── storage/                # Metadata + Vector stores
 │   └── utils/
 ├── web/                            # Vue 3 + PrimeVue 4
@@ -91,13 +101,19 @@
 │   │   ├── components/             # Componentes reutilizables
 │   │   ├── stores/                 # Pinia stores
 │   │   └── services/               # API clients
-│   └── eslint.config.js            # ⭐ ESLint config para Vue 3
-├── .husky/                         # ⭐ Git hooks
-│   └── pre-commit                  # Pre-commit con lint + build
-├── biome.json                      # ⭐ Biome config
-├── ecosystem.config.cjs            # ⭐ PM2 config
-├── memory-bank/                    # Documentación
-└── docs/
+│   └── eslint.config.js
+├── tests/                          # Tests unitarios
+│   └── core/
+│       └── knowledge/              # Tests del sistema de conocimiento
+├── .husky/                         # Git hooks
+│   └── pre-commit
+├── docs/                           # Documentación
+│   ├── knowledge-system.md         # ⭐ NEW: Arquitectura del sistema de conocimiento
+│   └── rag-2026-vision.md          # Visión estratégica 2026
+├── memory-bank/                    # Contexto y decisiones
+├── biome.json
+├── ecosystem.config.cjs
+└── package.json
 ```
 
 ---
@@ -108,11 +124,12 @@
 |------|------------|--------|
 | Runtime | Bun 1.3.8 | ✅ Estable |
 | Frontend | Vue 3.4 + PrimeVue 4.5 | ✅ Actualizado |
-| Chunking | LlamaIndex 0.12.1 | ✅ Estable |
+| Chunking | LlamaIndex 0.12.1 + Late Chunking | ✅ Completo |
 | Parsing | Unstructured 0.30.3 | ✅ Estable |
 | Embeddings | all-MiniLM-L6-v2 (local) | ✅ Default |
 | Embeddings | OpenAI/Mistral | ✅ Opcional |
 | LLM | DeepSeek API | ✅ Activo |
+| Knowledge | Inference & Reasoning System | ✅ Implementado |
 | Storage | SQLite + FTS5 | ✅ Persistente |
 | Sessions | SQLite Repository | ✅ Persistente |
 | Linting | Biome (backend) | ✅ Configurado |
@@ -136,8 +153,7 @@ bun run lint             # Lint backend + frontend
 bun run lint:fix         # Auto-fix ambos
 bun run format           # Formatear backend
 bun run typecheck        # Typecheck backend
-cd web && bun run lint   # Lint frontend solo
-cd web && bun run typecheck  # Typecheck frontend
+bun test                 # Ejecutar tests
 
 # Git hooks
 bun run prepare          # Instala Husky (automático)
@@ -145,36 +161,243 @@ bun run prepare          # Instala Husky (automático)
 
 ---
 
-## Cambios Recientes (Sprint 9)
+## Historial de Sprints
 
-### Runtime Settings System
-- **Settings Store** (`src/core/settings/settings-store.ts`): Almacén en memoria para configuración runtime
-- **API Endpoints**: 
-  - `GET /api/settings` - Obtener settings (API keys enmascaradas)
-  - `POST /api/settings/api-keys` - Actualizar API keys
-  - `POST /api/settings/preferences` - Actualizar preferencias de modelo
-- **LLM Service**: Actualizado para usar settings store en lugar de env vars
-- **Embedding Service**: Actualizado para usar settings store
-- **Frontend Integration**: `settingsApi.syncSettings()` en AppHeader.vue
+### Sprint 10 - Knowledge Inference & Reasoning System ✅
+**Fecha**: 2026-02-28
 
-### Flujo de Sincronización
-```
-Usuario guarda settings → localStorage + POST /api/settings/* → 
-Backend actualiza runtimeSettings → LLM service reinitializeProviders()
-```
+**Implementado:**
+- ✅ KnowledgeGraphInferencer - Multi-hop reasoning
+- ✅ ContentAnalyzer - Entity/relationship extraction
+- ✅ KnowledgeGenerator - Abductive/analogical reasoning
+- ✅ ReasoningEngine - Deductive/inductive/causal reasoning
+- ✅ DocumentRelationshipSystem - Cross-document analysis
+- ✅ KnowledgeIntegrationService - Pipeline unificado
+- ✅ 17 tests de integración
+- ✅ Documentación completa
+
+**Estadísticas:**
+- ~4,000 líneas de código nuevo
+- 53 tests totales pasando
+- TypeScript strict mode: ✅
+- Linting: ✅
+
+### Sprint 9 - Runtime Settings System ✅
+**Fecha**: 2026-02-27
+
+**Implementado:**
+- ✅ Settings Store en memoria
+- ✅ API endpoints para settings
+- ✅ Integración frontend-backend
+- ✅ Masking de API keys
+
+### Sprint 8 - Code Quality & Tooling ✅
+- ✅ Biome para backend
+- ✅ ESLint para Vue 3
+- ✅ Husky pre-commit hooks
+- ✅ PM2 configuración
 
 ---
 
-## Historial de Sprints
+## Roadmap y Fases Futuras
 
-### Sprint 8 - Code Quality & Tooling
-- **Eliminación de archivos legacy**: `simple-app.ts`, `full-app.ts`, `index.ts` en `src/app/`
-- **Nuevo entry point**: `src/main.ts` (consolidado desde `enhanced-app.ts`)
-- **Biome**: Reemplaza ESLint/Prettier para backend
-- **ESLint para Vue 3**: Configuración completa con vue-eslint-parser
-- **Husky**: Pre-commit hooks con verificación de lint y build
-- **PM2**: Configuración lista para producción
-- **Configuraciones**: `biome.json`, `ecosystem.config.cjs`, `web/eslint.config.js`, `.husky/pre-commit`
+### ✅ FASE 1: Late Chunking + Context Window (Completado)
+- ✅ `LateChunker` service con 3 estrategias de pooling
+- ✅ `ContextWindowRetrieval` con deduplicación
+- ✅ Integración con `RetrievalService`
+- ✅ Tests unitarios (36 tests, 100% coverage)
+
+### ✅ FASE 2: Semantic Chunking + Re-ranking (Completado)
+- ✅ `SemanticChunker` - chunking basado en similitud semántica
+- ✅ `CrossEncoderReranker` - re-ranking con cross-encoder
+- ✅ `MMRRetrieval` - diversidad con Maximal Marginal Relevance
+
+### ✅ FASE 3: Knowledge Inference & Reasoning (Completado)
+- ✅ Sistema completo de razonamiento sobre conocimiento
+- ✅ Multi-hop inference
+- ✅ Knowledge generation
+- ✅ Document relationship analysis
+
+### 📋 FASE 4: Integration & UI (Próximo Sprint)
+**Objetivo**: Integrar Knowledge System con el flujo existente
+
+**Tareas planificadas:**
+- [ ] Integrar `KnowledgeIntegrationService` con `RetrievalService`
+- [ ] Enriquecer `PromptBuilder` con contexto inferido
+- [ ] UI: Visualización de reasoning paths
+- [ ] UI: Mostrar inferencias en panel de sources
+- [ ] Feedback loop: Capturar feedback de usuario sobre inferencias
+- [ ] Persistencia del knowledge graph
+- [ ] Optimización de performance (caching, lazy loading)
+
+**Impacto esperado:**
+- Respuestas con explicaciones del razonamiento
+- Detección de conexiones implícitas entre documentos
+- Mejor contexto para el LLM
+
+### 📋 FASE 5: Graph RAG Visual (Pendiente)
+**Objetivo**: Visualización e interacción con el knowledge graph
+
+**Tareas planificadas:**
+- [ ] Mejorar visualización del knowledge graph existente
+- [ ] Integrar nodos de chunks en el grafo
+- [ ] Navegación interactiva del grafo
+- [ ] Búsqueda visual en el grafo
+- [ ] Highlight de reasoning paths
+
+### 📋 FASE 6: Evaluation Framework (Pendiente) 🔥 CRÍTICO 2026
+**Objetivo**: Sistema de evaluación continua de calidad
+
+**Tareas planificadas:**
+- [ ] Integración RAGAS/DeepEval
+- [ ] Dataset gold para evaluación
+- [ ] Dashboard de métricas (retrieval quality, answer relevance)
+- [ ] CI/CD evaluation pipeline
+- [ ] Alertas de regresión
+
+**Justificación:**
+RAG evaluation es diferenciador competitivo en 2026. Sin métricas, no se puede mejorar sistemáticamente.
+
+### 📋 FASE 7: Agentic RAG (Pendiente) 🔥 CRÍTICO 2026
+**Objetivo**: Sistema multi-agente para RAG autónomo
+
+**Tareas planificadas:**
+- [ ] Router Agent: Decidir si retrieval es necesario
+- [ ] Evaluator Agent: Evaluar calidad de retrieval
+- [ ] Planner Agent: Planificar queries múltiples
+- [ ] ReAct pattern: Reasoning + Acting iterativo
+- [ ] Tool use: APIs, SQL, web search
+
+**Justificación:**
+Agentic RAG es estándar en 2026. Permite sistemas autónomos que se auto-correguen.
+
+### 📋 FASE 8: Multimodal RAG (Pendiente) 🔥 CRÍTICO 2026
+**Objetivo**: Soporte para contenido visual (tablas, gráficos, imágenes)
+
+**Tareas planificadas:**
+- [ ] Integración VLM (Qwen3-VL / SigLIP-2)
+- [ ] PDF → Imagen → Embeddings visuales
+- [ ] Cross-modal retrieval
+- [ ] Late interaction (ColPali-style)
+
+**Justificación:**
+40-50% de información empresarial es visual. Sin multimodal, el RAG es incompleto.
+
+**Nota estratégica:** Esta fase fue pospuesta para priorizar excelencia textual primero.
+
+---
+
+## Cómo Se Determinan las Nuevas Fases
+
+### Proceso de Planificación
+
+1. **Análisis de Tendencias**
+   - Revisar papers de RAG (2024-2026)
+   - Analizar productos competitivos
+   - Identificar gaps vs. estado del arte
+
+2. **Evaluación de Impacto/Esfuerzo**
+   ```
+   P1 (Alto impacto/Bajo esfuerzo): Implementar primero
+   P2 (Alto impacto/Alto esfuerzo): Planificar para siguientes sprints
+   P3 (Medio impacto): Backlog
+   P4 (Bajo impacto): Descartar o posponer
+   ```
+
+3. **Dependencias Técnicas**
+   - Algunas fases requieren completar anteriores
+   - Ej: Knowledge Inference requiere chunking de calidad
+
+4. **Feedback de Usuarios**
+   - Pain points actuales
+   - Features más solicitadas
+
+5. **Recursos Disponibles**
+   - Tiempo de desarrollo
+   - Complejidad técnica
+   - Costo de infraestructura
+
+### Criterios para Priorizar
+
+| Criterio | Peso | Descripción |
+|----------|------|-------------|
+| Impacto en UX | 30% | Mejora tangible para usuarios |
+| Diferenciación | 25% | Nos distingue de competidores |
+| Deuda técnica | 20% | Resuelve problemas estructurales |
+| Esfuerzo | 15% | Tiempo de implementación |
+| Riesgo | 10% | Probabilidad de fallo |
+
+---
+
+## Estado de Implementación Detallado
+
+### Knowledge System (Nuevo)
+
+**Completado:**
+- ✅ Arquitectura de 6 componentes
+- ✅ Pipeline unificado
+- ✅ Tests de integración
+- ✅ Documentación
+
+**Pendiente (Fase 4):**
+- [ ] Integración con RetrievalService
+- [ ] Integración con PromptBuilder
+- [ ] UI para visualización
+- [ ] Persistencia del grafo
+- [ ] Optimización de performance
+
+### Chunking & Retrieval
+
+**Completado:**
+- ✅ Late Chunking
+- ✅ Context Window Retrieval
+- ✅ Semantic Chunking
+- ✅ Cross-encoder Re-ranking
+- ✅ MMR Retrieval
+- ✅ Contextual Retrieval (Anthropic)
+- ✅ HyDE Query Expansion
+
+**Pendiente:**
+- [ ] Fine-tuned embeddings
+- [ ] Query routing
+
+### Evaluation
+
+**Pendiente:**
+- [ ] RAGAS/DeepEval integration
+- [ ] Dataset gold
+- [ ] Dashboard de métricas
+- [ ] CI/CD pipeline
+
+---
+
+## Métricas del Proyecto
+
+### Código
+- **Backend**: ~15,000 líneas TypeScript
+- **Frontend**: ~8,000 líneas Vue/TS
+- **Tests**: 53 tests pasando
+- **Cobertura**: Variable por módulo
+
+### Documentación
+- **Memory Bank**: 7 archivos
+- **Docs técnicos**: 4 archivos
+- **Decisiones**: 4 registros principales
+
+### Commits
+- **Sprint 10**: 1 commit (knowledge system)
+- **Histórico**: Ver `git log`
+
+---
+
+## Backlog General
+
+1. **Tests unitarios** - Agregar cobertura mínima restante
+2. **Docker** - Containerización completa
+3. **CI/CD** - GitHub Actions para lint/test/build
+4. **Settings UI mejorada** - Mostrar estado de conexión con providers
+5. **Knowledge Graph UI** - Visualización mejorada
+6. **Evaluation Dashboard** - Métricas de calidad
 
 ---
 
@@ -185,12 +408,10 @@ Backend actualiza runtimeSettings → LLM service reinitializeProviders()
 - **Frontend**: ESLint (mejor soporte para Vue 3)
 
 ### Pre-commit Hook
-El hook actual verifica:
+El hook verifica:
 1. Backend lint (Biome)
 2. Frontend lint (ESLint)
 3. Build verification (Bun)
-
-Nota: Typecheck está desactivado temporalmente por errores existentes.
 
 ### PM2
 ```bash
@@ -202,135 +423,14 @@ pm2 reload ecosystem.config.cjs          # Reload sin downtime
 
 ---
 
-## Estado de Implementación
+## Enlaces Rápidos
 
-### ✅ FASE 1: Late Chunking + Context Window (Completado)
-
-**Completado:**
-- ✅ `LateChunker` service con 3 estrategias de pooling
-- ✅ `ContextWindowRetrieval` con deduplicación
-- ✅ Integración con `RetrievalService`
-- ✅ Frontend: badges "context" en sources panel
-- ✅ Tests unitarios (36 tests, 100% coverage)
-- ✅ Benchmark suite
-
-### ✅ FASE 2: Semantic Chunking + Re-ranking (Completado)
-
-**Completado:**
-- ✅ `SemanticChunker` - chunking basado en similitud semántica
-- ✅ `CrossEncoderReranker` - re-ranking con cross-encoder
-- ✅ `MMRRetrieval` - diversidad con Maximal Marginal Relevance
-- ✅ Configuración flexible para todos los componentes
-- ✅ Logging y manejo de errores
-
-### ✅ TÉCNICAS 2025 IMPLEMENTADAS
-
-**Contextual Retrieval** (`src/core/chunking/contextual-retrieval.ts`):
-- Técnica de Anthropic (2024-2025) - agrega contexto a cada chunk
-- Resuelve ambigüedades de referencias cruzadas
-- Impacto esperado: +15-30% accuracy
-
-**HyDE Query Expansion** (`src/core/query/hyde-expansion.ts`):
-- Hypothetical Document Embeddings
-- Genera respuesta hipotética para retrieval
-- Impacto esperado: +10-25% recall
-
-**Documentación**: `docs/chunking-2025-analysis.md`
-
-### 📋 FASE 3: Graph RAG Integration (Pendiente)
-
-**Planificado:**
-- LightRAG integration (alternativa eficiente a GraphRAG)
-- Auto-extracción de entidades/relaciones
-- Multi-hop reasoning
-- Hybrid: Vector + Graph traversal
-
-### 📋 FASE 4: Agentic RAG (Pendiente) 🔥 CRÍTICO 2026
-
-**Tendencias 2026:**
-- Self-RAG: Decidir si retrieval es necesario
-- Corrective RAG (CRAG): Evaluar y corregir retrieval
-- ReAct: Reasoning + Acting iterativo
-- Multi-Agent: Router, Evaluator, Planner agents
-
-**Planificado:**
-- Agentic query planning
-- Tool use (APIs, SQL, web search)
-- Self-correction loops
-- Stateful memory
-
-### 🔥 NUEVO: Multimodal RAG (Pendiente) 🔥 CRÍTICO 2026
-
-**Estado industria 2026:**
-- Text-only RAG es "limitante"
-- 40-50% de info empresarial es visual (tablas, gráficos)
-- ColPali: 81.3 NDCG@5 vs 65-67 texto
-
-**Planificado:**
-- Integración VLM (Qwen3-VL / SigLIP-2)
-- PDF → Imagen → Embeddings visuales
-- Cross-modal retrieval
-- Late interaction (ColPali-style)
-
-**Impacto**: Sin multimodal, RoboRAG es "un RAG de 2024 en 2026"
-
-### 🔥 NUEVO: Evaluation Framework (Pendiente)
-
-**Tendencias 2026:**
-- RAG evaluation = diferenciador competitivo
-- Continuous monitoring en producción
-- LLM-as-a-Judge es estándar
-
-**Planificado:**
-- Integración RAGAS/DeepEval
-- Dataset gold + CI/CD evaluation
-- Dashboard de métricas
-- Alertas de regresión
-
-Ver roadmap completo: [`docs/chunking-roadmap.md`](../docs/chunking-roadmap.md)  
-Ver visión 2026: [`docs/rag-2026-vision.md`](../docs/rag-2026-vision.md)
+- **Documentación Sistema de Conocimiento**: [`docs/knowledge-system.md`](../docs/knowledge-system.md)
+- **Visión RAG 2026**: [`docs/rag-2026-vision.md`](../docs/rag-2026-vision.md)
+- **Registro de Decisiones**: [`memory-bank/decision-log.md`](./decision-log.md)
+- **Análisis de Chunking**: [`memory-bank/chunking-analysis.md`](./chunking-analysis.md)
 
 ---
 
-## Backlog General
-
-1. **Tests unitarios** - Agregar cobertura mínima
-2. **Docker** - Containerización completa
-3. **CI/CD** - GitHub Actions para lint/test/build
-4. **Settings UI mejorada** - Mostrar estado de conexión con providers
-
----
-
-## Análisis Técnico: Sistema de Chunking
-
-**Estado**: 🟡 Nivel 3/5 (Document-Specific Splitting)  
-**Objetivo**: 🟢 Nivel 4/5 (Semantic Splitting)  
-**Documento completo**: [`chunking-analysis.md`](./chunking-analysis.md)
-
-### Hallazgos Clave
-
-**Fortalezas:**
-- ✅ LlamaIndex con múltiples estrategias (markdown, code, sentence)
-- ✅ Búsqueda híbrida (embeddings + keywords)
-- ✅ Knowledge graph por proyecto
-- ✅ Deduplicación y ranking de chunks
-
-**Gaps vs 2024-2025:**
-- ❌ Sin semantic chunking (cortes por tamaño, no significado)
-- ❌ Sin late chunking (técnica 2024 para embeddings precisos)
-- ❌ Sin re-ranking con cross-encoder
-- ❌ Chunks no son nodos del knowledge graph
-- ❌ Sin context window (chunks adyacentes)
-
-### Métricas de Benchmark
-
-| Técnica | NVIDIA 2024 | Nuestro Estado | Impacto |
-|---------|-------------|----------------|---------|
-| Page-level chunking | 0.648 accuracy | ❌ No implementado | -9% |
-| Semantic chunking | +9% recall | ❌ No implementado | Alto |
-| Late chunking | Mejor precisión | ❌ No implementado | Medio |
-| Cross-encoder rerank | +15-20% P@5 | ❌ No implementado | Alto |
-
-### Recomendación
-
-Invertir en **late chunking** y **context window** (P1) antes de semantic chunking (P2) por mejor relación impacto/esfuerzo.
+*Última actualización: 2026-02-28*  
+*Estado: Knowledge Inference System implementado, listo para integración (Fase 4)*

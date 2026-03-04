@@ -8,6 +8,7 @@ import { logsRouter } from "./routes/logs";
 import { projectsRouter } from "./routes/projects";
 import { queryRouter } from "./routes/query";
 import { statsRouter } from "./routes/stats";
+import knowledgeRouter from "./routes/knowledge";
 
 const app = new Hono();
 
@@ -33,6 +34,7 @@ app.route("/api/documents", documentsRouter);
 app.route("/api/query", queryRouter);
 app.route("/api/logs", logsRouter);
 app.route("/api/stats", statsRouter);
+app.route("/api/knowledge", knowledgeRouter);
 
 // Error handling
 app.onError((err, c) => {

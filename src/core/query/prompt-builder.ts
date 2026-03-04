@@ -1,4 +1,5 @@
 import { getLogger } from "../../utils/logger";
+import type { KnowledgeResponse } from "../knowledge/knowledge-integration";
 import type { AnalyzedQuery, QueryIntent } from "./query-analyzer";
 import type { RetrievedChunk } from "./retrieval.service";
 
@@ -17,6 +18,10 @@ export interface BuiltPrompt {
 	userPrompt: string;
 	contextChunks: RetrievedChunk[];
 	estimatedTokens: number;
+	knowledgeContext?: {
+		inferencesCount: number;
+		confidence: number;
+	};
 }
 
 /**
@@ -34,15 +39,16 @@ export class PromptBuilder {
 		query: AnalyzedQuery,
 		chunks: RetrievedChunk[],
 		format: ResponseFormat = "markdown",
+		knowledgeResponse?: KnowledgeResponse,
 	): BuiltPrompt {
 		// Select chunks that fit in context window
 		const selectedChunks = this.selectChunks(chunks);
 
-		// Build system prompt
-		const systemPrompt = this.buildSystemPrompt(query.intent, format);
+		// Build system prompt (with knowledge instructions if applicable)
+		const systemPrompt = this.buildSystemPrompt(query.intent, format, !!knowledgeResponse);
 
-		// Build user prompt with context
-		const userPrompt = this.buildUserPrompt(query, selectedChunks, format);
+		// Build user prompt with context and knowledge
+		const userPrompt = this.buildUserPrompt(query, selectedChunks, format, knowledgeResponse);
 
 		const estimatedTokens = this.estimateTokens(systemPrompt + userPrompt);
 
@@ -52,6 +58,8 @@ export class PromptBuilder {
 				chunksUsed: selectedChunks.length,
 				estimatedTokens,
 				format,
+				hasKnowledgeContext: !!knowledgeResponse,
+				knowledgeInferences: knowledgeResponse?.inferences?.length || 0,
 			},
 			"Prompt built",
 		);
@@ -61,13 +69,17 @@ export class PromptBuilder {
 			userPrompt,
 			contextChunks: selectedChunks,
 			estimatedTokens,
+			knowledgeContext: knowledgeResponse ? {
+				inferencesCount: knowledgeResponse.inferences?.length || 0,
+				confidence: knowledgeResponse.confidence,
+			} : undefined,
 		};
 	}
 
 	/**
 	 * Build the system prompt with strict anti-hallucination instructions
 	 */
-	private buildSystemPrompt(intent: QueryIntent, format: ResponseFormat): string {
+	private buildSystemPrompt(intent: QueryIntent, format: ResponseFormat, hasKnowledgeContext = false): string {
 		const baseInstructions = `You are a technical documentation assistant. Your responses must be:
 
 1. **GROUNDED IN FACTS**: Only use information from the provided context. Do not use external knowledge.
@@ -75,6 +87,15 @@ export class PromptBuilder {
 3. **HONEST ABOUT LIMITATIONS**: If the context doesn't contain the answer, say "I don't have enough information to answer that."
 4. **PRECISE**: Be specific and technical. Avoid vague generalizations.
 5. **STRUCTURED**: Organize information clearly with headers, lists, and code blocks as appropriate.`;
+
+		const knowledgeInstructions = hasKnowledgeContext
+			? `
+
+**KNOWLEDGE INFERENCE**:
+The context includes inferred connections between concepts discovered by analyzing relationships across documents. These inferences are marked with [inference:N] citations. Use them to provide more comprehensive answers, but clearly distinguish between:
+- Direct document citations [source:N] - Facts from specific documents
+- Inferred connections [inference:N] - Relationships discovered through analysis`
+			: "";
 
 		const antiHallucination = `\n\n**CRITICAL - ANTI-HALLUCINATION RULES**:
 - NEVER invent API endpoints, parameters, or return values not in the context
@@ -103,7 +124,7 @@ Use markdown formatting:
 
 		const intentSpecific = this.getIntentSpecificInstructions(intent);
 
-		return baseInstructions + antiHallucination + formatInstructions + intentSpecific;
+		return baseInstructions + antiHallucination + formatInstructions + knowledgeInstructions + intentSpecific;
 	}
 
 	/**
@@ -138,9 +159,15 @@ Use markdown formatting:
 		query: AnalyzedQuery,
 		chunks: RetrievedChunk[],
 		format: ResponseFormat,
+		knowledgeResponse?: KnowledgeResponse,
 	): string {
 		// Build context section
 		const contextSection = this.buildContextSection(chunks);
+
+		// Build knowledge inference section if available
+		const knowledgeSection = knowledgeResponse?.inferences?.length
+			? this.buildKnowledgeSection(knowledgeResponse)
+			: "";
 
 		// Build query section
 		const querySection = `## Question\n\n${query.original}`;
@@ -149,7 +176,7 @@ Use markdown formatting:
 		const constraints =
 			"\n\n## Constraints\n- Answer based ONLY on the provided context\n- Cite sources using [source:N] format\n- Be concise but complete\n- If information is insufficient, say so explicitly";
 
-		return `${contextSection}\n\n${querySection}${constraints}`;
+		return `${contextSection}${knowledgeSection}\n\n${querySection}${constraints}`;
 	}
 
 	/**
@@ -170,10 +197,39 @@ Use markdown formatting:
 				.filter(Boolean)
 				.join(" | ");
 
-			return `### Source ${sourceNum}\n**Metadata**: ${metadata}\n\n${chunk.content}`;
+			let section = `### Source ${sourceNum}\n**Metadata**: ${metadata}\n\n${chunk.content}`;
+
+			// Add inferred connections if present
+			if (chunk.inferredConnections && chunk.inferredConnections.length > 0) {
+				const connections = chunk.inferredConnections
+					.map((conn) => `- ${conn.entity} ${conn.relation} ${conn.target} (${(conn.confidence * 100).toFixed(0)}% confidence)`)
+					.join("\n");
+				section += `\n\n**Inferred Connections**:\n${connections}`;
+			}
+
+			return section;
 		});
 
 		return `## Context\n\n${sections.join("\n\n---\n\n")}`;
+	}
+
+	/**
+	 * Build the knowledge inference section
+	 */
+	private buildKnowledgeSection(knowledgeResponse: KnowledgeResponse): string {
+		if (!knowledgeResponse.inferences || knowledgeResponse.inferences.length === 0) {
+			return "";
+		}
+
+		const inferences = knowledgeResponse.inferences
+			.slice(0, 5) // Limit to top 5 inferences
+			.map((inf, index) => {
+				const inferenceNum = index + 1;
+				return `### Inference ${inferenceNum}\n**Statement**: ${inf.statement}\n**Confidence**: ${(inf.confidence * 100).toFixed(1)}%\n**Evidence**: ${inf.evidence.slice(0, 2).join("; ")}`;
+			})
+			.join("\n\n");
+
+		return `\n\n## Inferred Knowledge\n\nThe following connections were discovered by analyzing relationships across documents:\n\n${inferences}`;
 	}
 
 	/**

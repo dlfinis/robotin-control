@@ -1,6 +1,10 @@
 import type { DocumentType, ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { getEmbedderService } from "../embedder/embedder.service";
+import {
+	getKnowledgeIntegrationService,
+	type KnowledgeResponse,
+} from "../knowledge/knowledge-integration";
 import { type ContextualChunk, getContextWindowRetrieval } from "../retrieval/context-window";
 import { type SearchOptions, type SearchResult, getVectorStore } from "../storage/vector.store";
 import type { AnalyzedQuery } from "./query-analyzer";
@@ -18,6 +22,22 @@ export interface RetrievedChunk extends SearchResult {
 	isContextChunk?: boolean;
 	primaryChunkId?: string;
 	contextDistance?: number;
+	// Knowledge inference fields
+	inferredConnections?: Array<{
+		entity: string;
+		relation: string;
+		target: string;
+		confidence: number;
+	}>;
+}
+
+/**
+ * Enriched retrieval result with knowledge inference
+ */
+export interface EnrichedRetrievalResult {
+	chunks: RetrievedChunk[];
+	knowledgeResponse?: KnowledgeResponse;
+	inferenceTimeMs?: number;
 }
 
 /**
@@ -34,6 +54,10 @@ export interface RetrievalOptions {
 	includeContextWindow?: boolean;
 	contextWindowSize?: number;
 	contextWeight?: number;
+	// Knowledge inference options
+	enableKnowledgeInference?: boolean;
+	knowledgeMaxHops?: number;
+	knowledgeMinConfidence?: number;
 }
 
 const DEFAULT_RETRIEVAL_OPTIONS: RetrievalOptions = {
@@ -44,15 +68,19 @@ const DEFAULT_RETRIEVAL_OPTIONS: RetrievalOptions = {
 	includeContextWindow: true,
 	contextWindowSize: 1,
 	contextWeight: 0.7,
+	enableKnowledgeInference: true, // Enabled by default
+	knowledgeMaxHops: 2,
+	knowledgeMinConfidence: 0.6,
 };
 
 /**
  * Service for retrieving relevant chunks from the vector store
- * Combines vector search with ranking and deduplication
+ * Combines vector search with ranking, deduplication, and knowledge inference
  */
 export class RetrievalService {
 	private vectorStorePromise = getVectorStore();
 	private embedderPromise = getEmbedderService();
+	private knowledgeService = getKnowledgeIntegrationService();
 
 	/**
 	 * Retrieve relevant chunks for an analyzed query
@@ -118,6 +146,30 @@ export class RetrievalService {
 			// Limit to requested number
 			chunks = chunks.slice(0, opts.limit);
 
+			// Apply knowledge inference if enabled
+			let knowledgeResponse: KnowledgeResponse | undefined;
+			let inferenceTimeMs = 0;
+			
+			if (opts.enableKnowledgeInference) {
+				const inferenceStart = Date.now();
+				try {
+					knowledgeResponse = await this.enrichWithKnowledge(
+						chunks,
+						analyzedQuery.normalized,
+						opts,
+					);
+					inferenceTimeMs = Date.now() - inferenceStart;
+					
+					// Attach inferred connections to chunks
+					if (knowledgeResponse.inferences) {
+						chunks = this.attachInferencesToChunks(chunks, knowledgeResponse.inferences);
+					}
+				} catch (error) {
+					logger.warn({ error }, "Knowledge inference failed, continuing without it");
+					// Continue without knowledge inference - graceful degradation
+				}
+			}
+
 			const duration = Date.now() - startTime;
 			const contextCount = chunks.filter((c) => c.isContextChunk).length;
 			logger.info(
@@ -125,6 +177,9 @@ export class RetrievalService {
 					query: analyzedQuery.normalized,
 					chunksRetrieved: chunks.length,
 					contextChunks: contextCount,
+					knowledgeInferences: knowledgeResponse?.inferences?.length || 0,
+					knowledgeConfidence: knowledgeResponse?.confidence,
+					inferenceTimeMs,
 					durationMs: duration,
 				},
 				"Retrieval completed",
@@ -341,6 +396,100 @@ export class RetrievalService {
 		// For now, return empty array as placeholder
 		logger.debug({ chunkId, documentId }, "Related chunks requested (not implemented)");
 		return [];
+	}
+
+	/**
+	 * Enrich retrieved chunks with knowledge inference
+	 */
+	private async enrichWithKnowledge(
+		chunks: RetrievedChunk[],
+		query: string,
+		opts: RetrievalOptions,
+	): Promise<KnowledgeResponse> {
+		const knowledgeResult = await this.knowledgeService.query({
+			query,
+			options: {
+				enableInference: true,
+				enableSynthesis: true,
+				enableReasoning: false, // Disabled for speed, can be enabled if needed
+				maxHops: opts.knowledgeMaxHops,
+				minConfidence: opts.knowledgeMinConfidence,
+				includeExplanations: false,
+			},
+		});
+
+		return knowledgeResult;
+	}
+
+	/**
+	 * Attach inferred connections to relevant chunks
+	 */
+	private attachInferencesToChunks(
+		chunks: RetrievedChunk[],
+		inferences: Array<{ statement: string; confidence: number; evidence: string[] }>,
+	): RetrievedChunk[] {
+		// For each inference, find the most relevant chunk to attach it to
+		return chunks.map((chunk) => {
+			const relevantInferences = inferences.filter((inf) =>
+				// Check if inference evidence mentions this chunk or related content
+				inf.evidence.some((ev) =>
+					chunk.content.toLowerCase().includes(ev.toLowerCase()) ||
+					ev.toLowerCase().includes(chunk.content.toLowerCase().slice(0, 50)),
+				),
+			);
+
+			if (relevantInferences.length > 0) {
+				return {
+					...chunk,
+					inferredConnections: relevantInferences.map((inf) => {
+						// Parse inference statement to extract entity/relation/target
+						const parsed = this.parseInferenceStatement(inf.statement);
+						return {
+							...parsed,
+							confidence: inf.confidence,
+						};
+					}),
+				};
+			}
+
+			return chunk;
+		});
+	}
+
+	/**
+	 * Parse an inference statement to extract entity, relation, and target
+	 * This is a simplified parser - in production, use more robust NLP
+	 */
+	private parseInferenceStatement(statement: string): {
+		entity: string;
+		relation: string;
+		target: string;
+	} {
+		// Try to parse common patterns like "X relates to Y" or "X causes Y"
+		const patterns = [
+			/(.+?)\s+(?:is|are)\s+(?:related to|connected to|associated with)\s+(.+)/i,
+			/(.+?)\s+(?:causes?|leads? to|results? in)\s+(.+)/i,
+			/(.+?)\s+(?:is a|is an)\s+(.+)/i,
+			/(.+?)\s+(?:has|contains|includes)\s+(.+)/i,
+		];
+
+		for (const pattern of patterns) {
+			const match = statement.match(pattern);
+			if (match) {
+				return {
+					entity: match[1].trim(),
+					relation: statement.slice(match[1].length, statement.indexOf(match[2])).trim(),
+					target: match[2].trim(),
+				};
+			}
+		}
+
+		// Fallback: return statement as entity with generic relation
+		return {
+			entity: statement.slice(0, 50),
+			relation: "related to",
+			target: "inferred knowledge",
+		};
 	}
 }
 

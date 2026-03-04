@@ -27,7 +27,12 @@ memory-bank/
 │   ├── sprint-03-query.md
 │   ├── sprint-04-contexto.md
 │   ├── sprint-05-web.md
-│   └── sprint-06-visualizacion.md
+│   ├── sprint-06-visualizacion.md
+│   ├── sprint-07-mejoras.md
+│   ├── sprint-08-tooling.md
+│   ├── sprint-09-runtime-settings.md
+│   ├── sprint-10-knowledge-system.md
+│   └── sprint-11-integration.md  ← ACTUAL
 └── technical-specs/       # Especificaciones técnicas detalladas
     ├── README.md
     ├── tech-stack.md      # Stack tecnológico

@@ -1,5 +1,134 @@
 # Registro de Decisiones del Proyecto
 
+## 2026-02-28: Knowledge Inference & Reasoning System
+
+### Contexto
+Después de implementar las mejoras de chunking (Late Chunking, Context Window, Semantic Chunking) y el Runtime Settings Store, se identificó la necesidad de un sistema de procesamiento de conocimiento más profundo. El objetivo es mover RoboRAG de un sistema de retrieval básico a una plataforma de razonamiento sobre conocimiento textual.
+
+### Análisis Estratégico 2026
+
+**Tendencias de la Industria:**
+- 2024: GraphRAG, Agentic RAG, Multimodal RAG
+- 2025: Contextual Retrieval (Anthropic), HyDE, Fine-tuned embeddings
+- 2026: **Deep reasoning**, **Causal inference**, **Knowledge synthesis**
+
+**Decisiones Estratégicas:**
+
+#### 1. Enfoque en Excelencia Textual (No Multimodal)
+- **Decisión**: Posponer features multimodales (visión, PDF-as-images)
+- **Razón**: Mayor ROI en procesamiento textual profundo vs. amplitud de modalidades
+- **Meta**: "Best in class" para RAG textual
+
+#### 2. Arquitectura de Knowledge System
+
+**Componentes implementados:**
+```
+Knowledge Integration Service
+├── KnowledgeGraphInferencer (multi-hop reasoning)
+├── ContentAnalyzer (entity/relationship extraction)
+├── KnowledgeGenerator (abductive/analogical reasoning)
+├── ReasoningEngine (deductive/inductive/causal)
+└── DocumentRelationshipSystem (cross-document analysis)
+```
+
+**Pipeline de procesamiento:**
+```
+Query → Analysis → Retrieval → Inference → Synthesis → Response
+```
+
+### Capacidades del Sistema
+
+**1. Multi-hop Reasoning**
+- Navegación de múltiples saltos en el grafo de conocimiento
+- Path finding con confidence scoring
+- Búsqueda bidireccional optimizada
+
+**2. Content Analysis**
+- Entity extraction con tipos semánticos
+- Semantic relationship extraction
+- Topic modeling
+- Knowledge gap detection
+
+**3. Knowledge Generation**
+- Abductive reasoning (mejores explicaciones)
+- Analogical reasoning (patrones entre dominios)
+- Hypothesis generation (predicciones testeables)
+- Cross-document synthesis
+
+**4. Reasoning Engine**
+- Deductive, inductive, abductive reasoning
+- Causal reasoning (causa-efecto)
+- Self-verification
+- Explainable reasoning con chain-of-thought
+
+**5. Document Relationships**
+- Semantic similarity detection
+- Citation analysis
+- Temporal relationships
+- Influence analysis
+- Document clustering
+
+### Métricas de Calidad
+
+**Evaluación de Inferencias:**
+- Precision: % de inferencias correctas
+- Recall: % de conexiones descubiertas vs. existentes
+- F1 Score: Balance precision/recall
+- Avg Confidence: Calibración de confianzas
+
+**Factores de Confianza:**
+- Source support (número de fuentes)
+- Reasoning chain length
+- Entity confidence
+- Relation strength
+- Self-verification result
+
+### Implementación
+
+**Archivos creados:**
+- `src/core/knowledge/knowledge-inferencer.ts` (1,027 líneas)
+- `src/core/knowledge/content-analyzer.ts` (394 líneas)
+- `src/core/knowledge/knowledge-generator.ts` (424 líneas)
+- `src/core/knowledge/reasoning-engine.ts` (570 líneas)
+- `src/core/knowledge/document-relationships.ts` (687 líneas)
+- `src/core/knowledge/knowledge-integration.ts` (540 líneas)
+- `src/core/knowledge/index.ts` (76 líneas)
+
+**Tests:** 17 tests de integración, 53 tests totales pasando
+
+**Documentación:** `docs/knowledge-system.md`
+
+### Consecuencias
+
+**Positivas:**
+- Sistema de razonamiento sobre conocimiento (no solo retrieval)
+- Respuestas con explicaciones del razonamiento
+- Detección de conexiones implícitas
+- Integración de múltiples fuentes
+- Base para futuras mejoras (causal discovery, etc.)
+
+**Negativas/Riesgos:**
+- Mayor complejidad en el sistema
+- LLM calls adicionales (costo/latencia)
+- Knowledge graph en memoria (limitado por RAM)
+- Requiere tuning de parámetros (maxHops, minConfidence)
+
+### Próximos Pasos
+
+**Integración con sistema existente:**
+1. Conectar con `RetrievalService` para enriquecer chunks
+2. Integrar con `PromptBuilder` para incluir contexto inferido
+3. UI para visualizar reasoning paths
+4. Feedback loop para mejora continua
+
+**Mejoras futuras:**
+- Persistencia del knowledge graph
+- Incremental updates
+- Probabilistic reasoning
+- Causal discovery
+
+---
+
 ## 2026-02-27: Análisis del Sistema de Chunking
 
 ### Contexto
@@ -60,17 +189,25 @@ Se realizó una evaluación completa del sistema de chunking comparándolo con l
 
 #### 2. Estrategia de Implementación
 
-**Fase 1**: Late chunking + Context window (2 semanas)
+**Fase 1**: Late chunking + Context window (2 semanas) ✅ COMPLETADO
 - Mayor ROI por esfuerzo invertido
 - Mejora retrieval sin cambiar arquitectura
 
-**Fase 2**: Semantic chunking (1-2 meses)
+**Fase 2**: Semantic chunking + Re-ranking (1-2 meses) ✅ COMPLETADO
 - Requiere rediseño del chunker
 - Mayor impacto en calidad
 
-**Fase 3**: Graph RAG + Agentic (3-6 meses)
-- Visión a largo plazo
-- Diferenciador competitivo
+**Fase 3**: Knowledge Inference & Reasoning (2-3 semanas) ✅ COMPLETADO
+- Sistema de razonamiento profundo
+- Diferenciador competitivo 2026
+
+**Fase 4**: Graph RAG Integration (pendiente)
+- Integrar con knowledge graph existente
+- Visualización de reasoning paths
+
+**Fase 5**: Agentic RAG (pendiente)
+- Sistema multi-agente
+- Autonomous query refinement
 
 ### Alternativas Consideradas
 
@@ -268,5 +405,5 @@ Componentes a desarrollar:
 
 ---
 
-*Decisión registrada: 2026-02-07*  
-*Estado: Aprobada para implementación*
+*Última actualización: 2026-02-28*  
+*Estado: Knowledge Inference System implementado, pendiente integración con sistema existente*
