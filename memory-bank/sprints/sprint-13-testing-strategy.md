@@ -215,30 +215,53 @@ describe("Query Snapshots", () => {
 });
 ```
 
-### Fase 4: Tests de Validación LLM (Prioridad: Baja, Manual)
+### Fase 4: Tests de Validación LLM (Prioridad: Alta, Manual)
 
-**Solo ejecutar en cambios mayores:**
+**Validación real con LLM configurado:**
 
-```typescript
-// tests/validation/llm-quality.test.ts
-import { describe, it, expect } from "bun:test";
-import { isValidationSuiteEnabled } from "../utils/test-config";
+#### 4.1 Conexión y Configuración (`tests/validation/llm-connection.test.ts`)
+- ✅ Valida conexión al proveedor configurado (.env o database)
+- ✅ Prueba API keys y autenticación
+- ✅ Verifica streaming y parámetros (temperature, etc.)
+- ✅ Test de prioridad: runtime > database > env
+- ✅ Reporte de estado de conexión
 
-describe.skipIf(!isValidationSuiteEnabled())("LLM Quality Validation", () => {
-  it("should provide accurate answers to known questions", async () => {
-    const testCases = loadTestCases();
-    
-    for (const testCase of testCases) {
-      const response = await queryWithRealLLM(testCase.query);
-      
-      // Evaluar con criterios objetivos
-      const evaluation = await evaluateResponse(response, testCase.expected);
-      
-      expect(evaluation.accuracy).toBeGreaterThan(0.8);
-      expect(evaluation.relevance).toBeGreaterThan(0.8);
-    }
-  });
-});
+#### 4.2 Calidad de Inferencia de Conocimiento (`tests/validation/knowledge-inference-quality.test.ts`)
+- ✅ **Test CRÍTICO**: "¿Cómo se vendería Bitcoin?" - valida inferencia cruzada
+- ✅ Conexión entre conceptos (prospección → cierre)
+- ✅ Aplicación de casos de éxitos a preguntas generales
+- ✅ Calidad de paths de razonamiento
+- ✅ Umbrales: confianza > 0.6, relevancia > 0.5
+
+#### 4.3 Calidad de Chunks (`tests/validation/chunk-quality.test.ts`)
+- ✅ Preservación de significado en límites de chunks
+- ✅ Tamaños consistentes (100-2000 caracteres)
+- ✅ Context window funcional
+- ✅ Metadata completa y correcta
+- ✅ Relevancia del retrieval
+
+#### 4.4 Persistencia de Configuración 
+- ✅ Database (`tests/validation/database-config.test.ts`)
+- ✅ Integration (`tests/integration/config-persistence.test.ts`)
+- ✅ Guardar/cargar settings desde database
+- ✅ Override de env vars con database
+- ✅ Updates en runtime persistentes
+- ✅ Recovery de configuración corrupta
+- ✅ Prioridad: runtime > database > env
+
+**Ejecución:**
+```bash
+# Validación completa con LLM real (~5-10 min)
+INCLUDE_VALIDATION=true bun test tests/validation
+
+# Test específico de conexión
+INCLUDE_VALIDATION=true bun test tests/validation/llm-connection
+
+# Test de persistencia
+INCLUDE_INTEGRATION=true bun test tests/integration/config-persistence
+
+# Test E2E con proyecto de ejemplo
+INCLUDE_INTEGRATION=true bun test tests/integration/flows/el-arte-de-vender-e2e
 ```
 
 ---
