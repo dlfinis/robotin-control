@@ -11,7 +11,7 @@ export class OpenAPIParser implements DocumentParser {
 	 * Check if content appears to be an OpenAPI specification
 	 */
 	canParse(input: Buffer | string, fileName?: string): boolean {
-		// Check file extension
+		// Check file extension first
 		if (fileName) {
 			const lowerName = fileName.toLowerCase();
 			if (
@@ -22,9 +22,11 @@ export class OpenAPIParser implements DocumentParser {
 				// Could be OpenAPI, check content
 				return this.hasOpenAPIContent(input);
 			}
+			// If it has a different extension, it's not OpenAPI
+			return false;
 		}
 
-		// Check content for OpenAPI indicators
+		// No filename provided, check content for OpenAPI indicators
 		return this.hasOpenAPIContent(input);
 	}
 
@@ -32,7 +34,8 @@ export class OpenAPIParser implements DocumentParser {
 	 * Parse OpenAPI content and extract metadata
 	 */
 	async parse(input: Buffer | string): Promise<ParsedDocument> {
-		const content = this.bufferToString(input);
+		// Inline buffer conversion to avoid 'this' binding issues
+		const content = Buffer.isBuffer(input) ? input.toString("utf-8") : input;
 
 		// Parse YAML or JSON
 		let spec: Record<string, unknown>;
@@ -80,7 +83,14 @@ export class OpenAPIParser implements DocumentParser {
 	 * Check if content contains OpenAPI indicators
 	 */
 	private hasOpenAPIContent(input: Buffer | string): boolean {
-		const content = this.bufferToString(input).slice(0, 1000); // Check first 1000 chars
+		// Guard against undefined input
+		if (!input) {
+			return false;
+		}
+		
+		// Inline buffer conversion to avoid 'this' binding issues
+		const contentStr = Buffer.isBuffer(input) ? input.toString("utf-8") : input;
+		const content = contentStr.slice(0, 1000);
 
 		// Check for OpenAPI version indicators
 		return (
@@ -89,16 +99,6 @@ export class OpenAPIParser implements DocumentParser {
 			content.includes("swagger:") ||
 			content.includes('"swagger"')
 		);
-	}
-
-	/**
-	 * Convert input to string
-	 */
-	private bufferToString(input: Buffer | string): string {
-		if (Buffer.isBuffer(input)) {
-			return input.toString("utf-8");
-		}
-		return input;
 	}
 
 	/**
