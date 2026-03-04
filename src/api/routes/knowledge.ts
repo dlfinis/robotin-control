@@ -285,7 +285,8 @@ app.get("/projects/:projectId/graph", async (c) => {
 
 		logger.info({ projectId }, "Loading knowledge graph");
 
-		const { entities, relations, inferences } = await persistenceService.loadKnowledgeGraph(projectId);
+		const { entities, relations, inferences } =
+			await persistenceService.loadKnowledgeGraph(projectId);
 
 		return c.json({
 			projectId,
@@ -320,7 +321,10 @@ app.post("/projects/:projectId/graph", async (c) => {
 		const body = await c.req.json();
 		const { entities, relations, inferences, options } = body;
 
-		logger.info({ projectId, entities: entities?.length, relations: relations?.length }, "Saving knowledge graph");
+		logger.info(
+			{ projectId, entities: entities?.length, relations: relations?.length },
+			"Saving knowledge graph",
+		);
 
 		const result = await persistenceService.persistKnowledgeGraph(
 			projectId,
@@ -534,7 +538,10 @@ app.post("/projects/:projectId/import", async (c) => {
 		const { data, clearExisting } = body;
 
 		if (!data || !data.entities || !data.relations) {
-			return c.json({ error: "Invalid data format. Expected { entities, relations, inferences? }" }, 400);
+			return c.json(
+				{ error: "Invalid data format. Expected { entities, relations, inferences? }" },
+				400,
+			);
 		}
 
 		logger.info({ projectId, clearExisting }, "Importing knowledge graph");
@@ -550,6 +557,189 @@ app.post("/projects/:projectId/import", async (c) => {
 		return c.json(
 			{
 				error: "Failed to import knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+// ==================== Feedback Endpoints ====================
+
+/**
+ * POST /api/knowledge/feedback
+ * Submit feedback for an inference
+ */
+app.post("/feedback", async (c) => {
+	try {
+		const body = await c.req.json();
+		const { projectId, query, inference, type, userId, comment } = body;
+
+		if (!projectId || !query || !inference || !type) {
+			return c.json({ error: "Missing required fields: projectId, query, inference, type" }, 400);
+		}
+
+		const { getKnowledgeFeedbackService } = await import("../../core/knowledge/knowledge-feedback");
+		const feedbackService = getKnowledgeFeedbackService();
+
+		const result = await feedbackService.submitFeedback(projectId, query, inference, type, {
+			userId,
+			comment,
+		});
+
+		return c.json({
+			success: result.success,
+			newConfidence: result.newConfidence,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to submit feedback");
+		return c.json(
+			{
+				error: "Failed to submit feedback",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/projects/:projectId/feedback
+ * Get feedback statistics for a project
+ */
+app.get("/projects/:projectId/feedback", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		const { getKnowledgeFeedbackService } = require("../../core/knowledge/knowledge-feedback");
+		const feedbackService = getKnowledgeFeedbackService();
+
+		const stats = feedbackService.getFeedbackStats(projectId);
+
+		return c.json({
+			projectId,
+			...stats,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get feedback stats");
+		return c.json(
+			{
+				error: "Failed to get feedback stats",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/projects/:projectId/feedback/recommendations
+ * Get improvement recommendations
+ */
+app.get("/projects/:projectId/feedback/recommendations", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		const { getKnowledgeFeedbackService } = require("../../core/knowledge/knowledge-feedback");
+		const feedbackService = getKnowledgeFeedbackService();
+
+		const recommendations = feedbackService.getImprovementRecommendations(projectId);
+
+		return c.json({
+			projectId,
+			recommendations,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get recommendations");
+		return c.json(
+			{
+				error: "Failed to get recommendations",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+// ==================== Cache Endpoints ====================
+
+/**
+ * GET /api/knowledge/cache/stats
+ * Get cache statistics
+ */
+app.get("/cache/stats", (c) => {
+	try {
+		const { getKnowledgeCache } = require("../../core/knowledge/knowledge-cache");
+		const cache = getKnowledgeCache();
+
+		const stats = cache.getStats();
+
+		return c.json({
+			...stats,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get cache stats");
+		return c.json(
+			{
+				error: "Failed to get cache stats",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * POST /api/knowledge/cache/clear
+ * Clear all caches
+ */
+app.post("/cache/clear", (c) => {
+	try {
+		const { getKnowledgeCache } = require("../../core/knowledge/knowledge-cache");
+		const cache = getKnowledgeCache();
+
+		cache.clearAll();
+
+		return c.json({
+			cleared: true,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to clear cache");
+		return c.json(
+			{
+				error: "Failed to clear cache",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * POST /api/knowledge/projects/:projectId/cache/invalidate
+ * Invalidate project cache
+ */
+app.post("/projects/:projectId/cache/invalidate", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		const { getKnowledgeCache } = require("../../core/knowledge/knowledge-cache");
+		const cache = getKnowledgeCache();
+
+		cache.invalidateProject(projectId);
+
+		return c.json({
+			projectId,
+			invalidated: true,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to invalidate cache");
+		return c.json(
+			{
+				error: "Failed to invalidate cache",
 				message: error instanceof Error ? error.message : "Unknown error",
 			},
 			500,

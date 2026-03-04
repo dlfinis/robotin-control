@@ -102,6 +102,23 @@ export {
 } from "./knowledge-persistence";
 export type { PersistenceOptions } from "./knowledge-persistence";
 
+// Cache
+export { KnowledgeCache, getKnowledgeCache, resetKnowledgeCache } from "./knowledge-cache";
+export type { CacheConfig } from "./knowledge-cache";
+
+// Feedback
+export {
+	KnowledgeFeedbackService,
+	getKnowledgeFeedbackService,
+	resetKnowledgeFeedbackService,
+} from "./knowledge-feedback";
+export type {
+	FeedbackType,
+	InferenceFeedback,
+	FeedbackStats,
+	FeedbackConfig,
+} from "./knowledge-feedback";
+
 // Repository (for advanced use cases)
 export {
 	getKnowledgeRepository,

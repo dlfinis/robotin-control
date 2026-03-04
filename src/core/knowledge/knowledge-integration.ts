@@ -25,6 +25,7 @@ import {
 	type DocumentRelationshipSystem,
 	getDocumentRelationshipSystem,
 } from "./document-relationships";
+import { type KnowledgeCache, getKnowledgeCache } from "./knowledge-cache";
 import { type KnowledgeGenerator, getKnowledgeGenerator } from "./knowledge-generator";
 import { type KnowledgeGraphInferencer, getKnowledgeGraphInferencer } from "./knowledge-inferencer";
 import { type ReasoningEngine, type ReasoningQuery, getReasoningEngine } from "./reasoning-engine";
@@ -102,6 +103,7 @@ export class KnowledgeIntegrationService {
 	private generator: KnowledgeGenerator;
 	private reasoningEngine: ReasoningEngine;
 	private relationshipSystem: DocumentRelationshipSystem;
+	private cache: KnowledgeCache;
 
 	private llmCallFn?: (prompt: string) => Promise<string>;
 	private similarityFn?: (a: number[], b: number[]) => number;
@@ -112,6 +114,7 @@ export class KnowledgeIntegrationService {
 			llmCallFn?: (prompt: string) => Promise<string>;
 			similarityFn?: (a: number[], b: number[]) => number;
 			embeddingFn?: (text: string) => Promise<number[]>;
+			cacheConfig?: { enabled?: boolean; maxSize?: number; defaultTTL?: number };
 		} = {},
 	) {
 		this.llmCallFn = options.llmCallFn;
@@ -124,6 +127,7 @@ export class KnowledgeIntegrationService {
 		this.generator = getKnowledgeGenerator({ llmCallFn: this.llmCallFn });
 		this.reasoningEngine = getReasoningEngine();
 		this.relationshipSystem = getDocumentRelationshipSystem();
+		this.cache = getKnowledgeCache(options.cacheConfig);
 	}
 
 	/**
@@ -143,10 +147,22 @@ export class KnowledgeIntegrationService {
 			maxHops: 3,
 			minConfidence: 0.6,
 			includeExplanations: true,
+			useCache: true,
 			...knowledgeQuery.options,
 		};
 
 		try {
+			// Check cache first
+			if (options.useCache) {
+				const cached = this.cache.getInference(knowledgeQuery.query);
+				if (cached) {
+					logger.info(COMPONENT, "Cache hit, returning cached response", {
+						query: knowledgeQuery.query.slice(0, 50),
+					});
+					return cached;
+				}
+			}
+
 			// 1. Analizar la consulta
 			const analysis = await this.analyzer.analyzeQueryIntent(
 				knowledgeQuery.query,
@@ -220,11 +236,17 @@ export class KnowledgeIntegrationService {
 					: undefined,
 			};
 
+			// Cache the response
+			if (options.useCache) {
+				this.cache.setInference(knowledgeQuery.query, response);
+			}
+
 			logger.info(COMPONENT, "Knowledge query completed", {
 				duration: Date.now() - startTime,
 				confidence: response.confidence,
 				sources: response.sources.length,
 				inferences: inferences.length,
+				cached: false,
 			});
 
 			return response;
@@ -577,9 +599,34 @@ export class KnowledgeIntegrationService {
 
 		return parts.join("; ");
 	}
+
+	// ==================== Cache Management ====================
+
+	/**
+	 * Get cache statistics
+	 */
+	getCacheStats() {
+		return this.cache.getStats();
+	}
+
+	/**
+	 * Clear all caches
+	 */
+	clearCache(): void {
+		this.cache.clearAll();
+		logger.info(COMPONENT, "Cache cleared");
+	}
+
+	/**
+	 * Invalidate project cache
+	 */
+	invalidateProjectCache(projectId: string): void {
+		this.cache.invalidateProject(projectId);
+		logger.info(COMPONENT, "Project cache invalidated", { projectId });
+	}
 }
 
-// Singleton
+// Singleton instance
 let instance: KnowledgeIntegrationService | null = null;
 
 export function getKnowledgeIntegrationService(

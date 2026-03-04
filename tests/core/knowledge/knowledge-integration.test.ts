@@ -24,6 +24,7 @@ import {
 	getDocumentRelationshipSystem,
 	resetDocumentRelationshipSystem,
 } from "@/core/knowledge/document-relationships";
+import { resetKnowledgeCache } from "@/core/knowledge/knowledge-cache";
 
 describe("Knowledge System Integration", () => {
 	beforeEach(() => {
@@ -33,6 +34,7 @@ describe("Knowledge System Integration", () => {
 		resetKnowledgeGenerator();
 		resetReasoningEngine();
 		resetDocumentRelationshipSystem();
+		resetKnowledgeCache();
 	});
 
 	describe("KnowledgeIntegrationService", () => {

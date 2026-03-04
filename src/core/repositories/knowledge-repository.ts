@@ -16,9 +16,9 @@ import { getConfig } from "../../config";
 import { getLogger } from "../../utils/logger";
 import type {
 	Entity,
-	Relation,
-	Inference,
 	EntityType,
+	Inference,
+	Relation,
 	RelationType,
 } from "../knowledge/knowledge-inferencer";
 
@@ -180,15 +180,33 @@ export class KnowledgeRepository {
 		`);
 
 		// Create indexes
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_entities_project ON knowledge_entities(project_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_entities_type ON knowledge_entities(type)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_entities_name ON knowledge_entities(name)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_relations_project ON knowledge_relations(project_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_relations_source ON knowledge_relations(source_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_relations_target ON knowledge_relations(target_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_inferences_project ON knowledge_inferences(project_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_document_entities_document ON document_entities(document_id)");
-		this.db.exec("CREATE INDEX IF NOT EXISTS idx_document_entities_entity ON document_entities(entity_id)");
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_entities_project ON knowledge_entities(project_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_entities_type ON knowledge_entities(type)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_entities_name ON knowledge_entities(name)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_relations_project ON knowledge_relations(project_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_relations_source ON knowledge_relations(source_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_relations_target ON knowledge_relations(target_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_knowledge_inferences_project ON knowledge_inferences(project_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_document_entities_document ON document_entities(document_id)",
+		);
+		this.db.exec(
+			"CREATE INDEX IF NOT EXISTS idx_document_entities_entity ON document_entities(entity_id)",
+		);
 
 		logger.debug("Knowledge tables created");
 	}
@@ -222,17 +240,23 @@ export class KnowledgeRepository {
 
 		this.statements.set(
 			"entity.getByProject",
-			this.db.prepare("SELECT * FROM knowledge_entities WHERE project_id = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_entities WHERE project_id = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
 			"entity.getByProjectAndType",
-			this.db.prepare("SELECT * FROM knowledge_entities WHERE project_id = ? AND type = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_entities WHERE project_id = ? AND type = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
 			"entity.searchByName",
-			this.db.prepare("SELECT * FROM knowledge_entities WHERE project_id = ? AND (name LIKE ? OR aliases LIKE ?)"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_entities WHERE project_id = ? AND (name LIKE ? OR aliases LIKE ?)",
+			),
 		);
 
 		this.statements.set(
@@ -258,17 +282,23 @@ export class KnowledgeRepository {
 
 		this.statements.set(
 			"relation.getByProject",
-			this.db.prepare("SELECT * FROM knowledge_relations WHERE project_id = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_relations WHERE project_id = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
 			"relation.getBySource",
-			this.db.prepare("SELECT * FROM knowledge_relations WHERE source_id = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_relations WHERE source_id = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
 			"relation.getByTarget",
-			this.db.prepare("SELECT * FROM knowledge_relations WHERE target_id = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_relations WHERE target_id = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
@@ -287,7 +317,9 @@ export class KnowledgeRepository {
 
 		this.statements.set(
 			"inference.getByProject",
-			this.db.prepare("SELECT * FROM knowledge_inferences WHERE project_id = ? ORDER BY confidence DESC"),
+			this.db.prepare(
+				"SELECT * FROM knowledge_inferences WHERE project_id = ? ORDER BY confidence DESC",
+			),
 		);
 
 		this.statements.set(
@@ -381,12 +413,12 @@ export class KnowledgeRepository {
 		const stmt = type
 			? this.statements.get("entity.getByProjectAndType")
 			: this.statements.get("entity.getByProject");
-		
+
 		if (!stmt) throw new Error("Statement not prepared");
 
 		const records = type
-			? stmt.all(projectId, type) as EntityRecord[]
-			: stmt.all(projectId) as EntityRecord[];
+			? (stmt.all(projectId, type) as EntityRecord[])
+			: (stmt.all(projectId) as EntityRecord[]);
 
 		return records.map((r) => this.mapEntityRecord(r));
 	}
@@ -622,7 +654,12 @@ export class KnowledgeRepository {
 
 		saveAll();
 		logger.info(
-			{ projectId, entities: entities.length, relations: relations.length, inferences: inferences.length },
+			{
+				projectId,
+				entities: entities.length,
+				relations: relations.length,
+				inferences: inferences.length,
+			},
 			"Knowledge graph saved",
 		);
 	}
@@ -640,7 +677,12 @@ export class KnowledgeRepository {
 		const inferences = this.getInferencesByProject(projectId);
 
 		logger.info(
-			{ projectId, entities: entities.length, relations: relations.length, inferences: inferences.length },
+			{
+				projectId,
+				entities: entities.length,
+				relations: relations.length,
+				inferences: inferences.length,
+			},
 			"Knowledge graph loaded",
 		);
 
@@ -678,18 +720,23 @@ export class KnowledgeRepository {
 		const relations = this.getRelationsByProject(projectId);
 		const inferences = this.getInferencesByProject(projectId);
 
-		const entityTypes = entities.reduce((acc, e) => {
-			acc[e.type] = (acc[e.type] || 0) + 1;
-			return acc;
-		}, {} as Record<string, number>);
+		const entityTypes = entities.reduce(
+			(acc, e) => {
+				acc[e.type] = (acc[e.type] || 0) + 1;
+				return acc;
+			},
+			{} as Record<string, number>,
+		);
 
-		const avgEntityConfidence = entities.length > 0
-			? entities.reduce((sum, e) => sum + e.confidence, 0) / entities.length
-			: 0;
+		const avgEntityConfidence =
+			entities.length > 0
+				? entities.reduce((sum, e) => sum + e.confidence, 0) / entities.length
+				: 0;
 
-		const avgRelationConfidence = relations.length > 0
-			? relations.reduce((sum, r) => sum + r.confidence, 0) / relations.length
-			: 0;
+		const avgRelationConfidence =
+			relations.length > 0
+				? relations.reduce((sum, r) => sum + r.confidence, 0) / relations.length
+				: 0;
 
 		return {
 			entityCount: entities.length,
@@ -709,16 +756,11 @@ export class KnowledgeRepository {
 			name: record.name,
 			type: record.type,
 			description: record.description,
-			attributes: typeof record.attributes === "string"
-				? JSON.parse(record.attributes)
-				: record.attributes,
-			sources: typeof record.sources === "string"
-				? JSON.parse(record.sources)
-				: record.sources,
+			attributes:
+				typeof record.attributes === "string" ? JSON.parse(record.attributes) : record.attributes,
+			sources: typeof record.sources === "string" ? JSON.parse(record.sources) : record.sources,
 			confidence: record.confidence,
-			aliases: typeof record.aliases === "string"
-				? JSON.parse(record.aliases)
-				: record.aliases,
+			aliases: typeof record.aliases === "string" ? JSON.parse(record.aliases) : record.aliases,
 		};
 	}
 
@@ -730,12 +772,8 @@ export class KnowledgeRepository {
 			type: record.type,
 			description: record.description,
 			confidence: record.confidence,
-			evidence: typeof record.evidence === "string"
-				? JSON.parse(record.evidence)
-				: record.evidence,
-			metadata: typeof record.metadata === "string"
-				? JSON.parse(record.metadata)
-				: record.metadata,
+			evidence: typeof record.evidence === "string" ? JSON.parse(record.evidence) : record.evidence,
+			metadata: typeof record.metadata === "string" ? JSON.parse(record.metadata) : record.metadata,
 		};
 	}
 
@@ -743,18 +781,12 @@ export class KnowledgeRepository {
 		return {
 			id: record.id,
 			type: record.type,
-			premises: typeof record.premises === "string"
-				? JSON.parse(record.premises)
-				: record.premises,
+			premises: typeof record.premises === "string" ? JSON.parse(record.premises) : record.premises,
 			conclusion: record.conclusion,
 			confidence: record.confidence,
-			entities: typeof record.entities === "string"
-				? JSON.parse(record.entities)
-				: record.entities,
+			entities: typeof record.entities === "string" ? JSON.parse(record.entities) : record.entities,
 			explanation: record.explanation,
-			sources: typeof record.sources === "string"
-				? JSON.parse(record.sources)
-				: record.sources,
+			sources: typeof record.sources === "string" ? JSON.parse(record.sources) : record.sources,
 		};
 	}
 }

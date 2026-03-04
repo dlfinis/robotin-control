@@ -11,18 +11,18 @@
  * - Migración de datos
  */
 
-import { logger } from "../utils/logger";
 import type { ProjectId } from "../../models/types";
 import {
-	getKnowledgeRepository,
 	type KnowledgeRepository,
+	getKnowledgeRepository,
 } from "../repositories/knowledge-repository";
+import { logger } from "../utils/logger";
 import {
-	getKnowledgeGraphInferencer,
-	KnowledgeGraphInferencer,
 	type Entity,
-	type Relation,
 	type Inference,
+	type KnowledgeGraphInferencer,
+	type Relation,
+	getKnowledgeGraphInferencer,
 } from "./knowledge-inferencer";
 
 const COMPONENT = "KnowledgePersistence";
@@ -89,9 +89,10 @@ export class KnowledgePersistenceService {
 				? relations.filter((r) => r.confidence >= opts.minConfidence!)
 				: relations;
 
-			const filteredInferences = opts.includeInferences && opts.minConfidence
-				? inferences.filter((i) => i.confidence >= opts.minConfidence!)
-				: inferences;
+			const filteredInferences =
+				opts.includeInferences && opts.minConfidence
+					? inferences.filter((i) => i.confidence >= opts.minConfidence!)
+					: inferences;
 
 			// Save to repository
 			this.repository.saveKnowledgeGraph(
@@ -324,19 +325,14 @@ export class KnowledgePersistenceService {
 	/**
 	 * Search entities across all projects (admin only)
 	 */
-	async searchEntities(
-		projectId: ProjectId,
-		query: string,
-	): Promise<Entity[]> {
+	async searchEntities(projectId: ProjectId, query: string): Promise<Entity[]> {
 		return this.repository.searchEntities(projectId, query);
 	}
 
 	/**
 	 * Get related entities for a given entity
 	 */
-	async getRelatedEntities(
-		entityId: string,
-	): Promise<{
+	async getRelatedEntities(entityId: string): Promise<{
 		outgoing: Array<{ entity: Entity; relation: Relation }>;
 		incoming: Array<{ entity: Entity; relation: Relation }>;
 	}> {
@@ -348,15 +344,19 @@ export class KnowledgePersistenceService {
 		const outgoingRelations = this.repository.getRelationsBySource(entityId);
 		const incomingRelations = this.repository.getRelationsByTarget(entityId);
 
-		const outgoing = outgoingRelations.map((relation) => {
-			const targetEntity = this.repository.getEntityById(relation.targetId);
-			return { entity: targetEntity!, relation };
-		}).filter((item) => item.entity !== null);
+		const outgoing = outgoingRelations
+			.map((relation) => {
+				const targetEntity = this.repository.getEntityById(relation.targetId);
+				return { entity: targetEntity!, relation };
+			})
+			.filter((item) => item.entity !== null);
 
-		const incoming = incomingRelations.map((relation) => {
-			const sourceEntity = this.repository.getEntityById(relation.sourceId);
-			return { entity: sourceEntity!, relation };
-		}).filter((item) => item.entity !== null);
+		const incoming = incomingRelations
+			.map((relation) => {
+				const sourceEntity = this.repository.getEntityById(relation.sourceId);
+				return { entity: sourceEntity!, relation };
+			})
+			.filter((item) => item.entity !== null);
 
 		return { outgoing, incoming };
 	}
