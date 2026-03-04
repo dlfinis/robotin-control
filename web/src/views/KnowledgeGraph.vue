@@ -68,16 +68,24 @@
       </div>
       <div class="legend-item">
         <span class="legend-dot topic"></span>
-        <span class="legend-label">Topic/Theme</span>
+        <span class="legend-label">Topic</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot entity"></span>
+        <span class="legend-label">Entity</span>
       </div>
       <div class="legend-divider"></div>
       <div class="legend-item">
         <span class="legend-line contains"></span>
-        <span class="legend-label">Contains topic</span>
+        <span class="legend-label">Contains</span>
       </div>
       <div class="legend-item">
         <span class="legend-line related"></span>
-        <span class="legend-label">Related docs</span>
+        <span class="legend-label">Related</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-line inferred"></span>
+        <span class="legend-label">Inferred</span>
       </div>
     </div>
     
@@ -182,6 +190,10 @@
         <span class="stat-label">Topics</span>
       </div>
       <div class="stat-item">
+        <span class="stat-value">{{ stats.entities }}</span>
+        <span class="stat-label">Entities</span>
+      </div>
+      <div class="stat-item">
         <span class="stat-value">{{ stats.connections }}</span>
         <span class="stat-label">Connections</span>
       </div>
@@ -189,6 +201,19 @@
         <span class="stat-value">{{ stats.chunks }}</span>
         <span class="stat-label">Chunks</span>
       </div>
+    </div>
+    
+    <!-- Reasoning Paths Panel -->
+    <div v-if="showReasoningPanel && reasoningPaths.length > 0" class="reasoning-panel">
+      <div class="reasoning-header">
+        <h3><i class="pi pi-sitemap"></i> Reasoning Paths</h3>
+        <Button icon="pi pi-times" text rounded @click="showReasoningPanel = false" />
+      </div>
+      <ReasoningPaths
+        :paths="reasoningPaths"
+        :show-feedback-button="true"
+        @feedback="onReasoningFeedback"
+      />
     </div>
   </div>
 </template>
@@ -202,7 +227,8 @@ import ToggleButton from 'primevue/togglebutton';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useProjectStore } from '@/stores/projects';
-import { projectApi, documentApi } from '@/services/direct-api';
+import { projectApi, documentApi, knowledgeApi } from '@/services/direct-api';
+import ReasoningPaths from '@/components/ReasoningPaths.vue';
 
 const router = useRouter();
 const projectStore = useProjectStore();
@@ -227,15 +253,119 @@ const documentChunks = ref<Map<string, any[]>>(new Map());
 const stats = computed(() => {
   const docNodes = elements.value.nodes.filter(n => n.data.type === 'document');
   const topicNodes = elements.value.nodes.filter(n => n.data.type === 'topic');
+  const entityNodes = elements.value.nodes.filter(n => n.data.type === 'entity');
   const totalChunks = Array.from(documentChunks.value.values()).reduce((sum, chunks) => sum + chunks.length, 0);
   
   return {
     documents: docNodes.length,
     topics: topicNodes.length,
+    entities: entityNodes.length,
     connections: elements.value.edges.length,
     chunks: totalChunks,
   };
 });
+
+// Reasoning paths from knowledge system
+const reasoningPaths = ref<any[]>([]);
+const showReasoningPanel = ref(false);
+
+// Load knowledge graph from backend
+async function loadKnowledgeGraph() {
+  if (!projectStore.currentProject) return;
+  
+  try {
+    const graph = await knowledgeApi.getGraph(projectStore.currentProject.id);
+    
+    if (graph && graph.nodes && graph.nodes.length > 0) {
+      // Convert backend graph format to Cytoscape format
+      const nodes = graph.nodes.map((n: any) => ({
+        data: {
+          id: n.id,
+          label: n.label || n.name || n.id,
+          type: n.type || 'entity',
+          ...n.metadata,
+        },
+      }));
+      
+      const edges = graph.edges.map((e: any) => ({
+        data: {
+          id: e.id || `${e.source}-${e.target}`,
+          source: e.source,
+          target: e.target,
+          type: e.type || 'relates_to',
+          label: e.label,
+          ...e.metadata,
+        },
+      }));
+      
+      elements.value = { nodes, edges };
+    }
+  } catch (err) {
+    console.log('No saved knowledge graph found, generating from documents...');
+    // Fall back to generating from documents
+    await generateGraphData();
+  }
+}
+
+// Save knowledge graph to backend
+async function saveKnowledgeGraph() {
+  if (!projectStore.currentProject || elements.value.nodes.length === 0) return;
+  
+  try {
+    const graph = {
+      nodes: elements.value.nodes.map(n => ({
+        id: n.data.id,
+        label: n.data.label,
+        type: n.data.type,
+        metadata: {
+          documentId: n.data.documentId,
+          allTopics: n.data.allTopics,
+          chunkCount: n.data.chunkCount,
+        },
+      })),
+      edges: elements.value.edges.map(e => ({
+        source: e.data.source,
+        target: e.data.target,
+        type: e.data.type,
+        metadata: {
+          sharedTopics: e.data.sharedTopics,
+        },
+      })),
+      generatedAt: new Date().toISOString(),
+    };
+    
+    await knowledgeApi.saveGraph(projectStore.currentProject.id, graph);
+  } catch (err) {
+    console.error('Failed to save knowledge graph:', err);
+  }
+}
+
+// Query knowledge system for reasoning paths (available for future use)
+// @ts-expect-error - Function available for future use
+async function _queryKnowledgeSystem(query: string) {
+  if (!projectStore.currentProject) return;
+  
+  isLoading.value = true;
+  
+  try {
+    const result = await knowledgeApi.query({
+      query,
+      context: { projectId: projectStore.currentProject.id },
+      options: { includePaths: true, maxDepth: 3 },
+    });
+    
+    if (result.reasoningPaths) {
+      reasoningPaths.value = result.reasoningPaths;
+      showReasoningPanel.value = true;
+    }
+    
+    return result;
+  } catch (err) {
+    console.error('Knowledge query failed:', err);
+  } finally {
+    isLoading.value = false;
+  }
+}
 
 // Graph data
 const elements = ref<{ nodes: any[]; edges: any[] }>({ nodes: [], edges: [] });
@@ -490,6 +620,19 @@ function initGraph() {
         },
       },
       {
+        selector: 'node[type="entity"]',
+        style: {
+          'background-color': '#8B5CF6',
+          'shape': 'hexagon',
+          'width': 90 as any,
+          'height': 90 as any,
+          'border-width': 2,
+          'border-color': '#7C3AED',
+          'font-size': '11px',
+          'text-outline-color': '#6D28D9',
+        },
+      },
+      {
         selector: 'node:selected',
         style: {
           'border-color': '#EF4444',
@@ -526,6 +669,16 @@ function initGraph() {
           'width': 1.5,
           'line-style': 'dashed',
           'opacity': 0.6,
+        },
+      },
+      {
+        selector: 'edge[type="inferred"]',
+        style: {
+          'line-color': '#8B5CF6',
+          'target-arrow-color': '#8B5CF6',
+          'width': 2,
+          'line-style': 'dotted',
+          'opacity': 0.7,
         },
       },
       {
@@ -655,7 +808,7 @@ watch(filteredElements, (newElements) => {
 
 // Watch for project changes
 watch(() => projectStore.currentProjectId, async () => {
-  await generateGraphData();
+  await loadKnowledgeGraph();
 }, { immediate: true });
 
 // Watch for showTopics changes to regenerate graph
@@ -666,6 +819,7 @@ watch(showTopics, async () => {
 // Actions
 async function refreshGraph() {
   await generateGraphData();
+  await saveKnowledgeGraph();
 }
 
 function exportGraph() {
@@ -708,6 +862,10 @@ function highlightTopicDocs(topicId: string) {
 
 function openDocument(docId: string) {
   router.push(`/documents?highlight=${docId}`);
+}
+
+function onReasoningFeedback(feedback: { inferenceId: string; type: string }) {
+  console.log('Reasoning feedback received:', feedback);
 }
 
 // Lifecycle
@@ -841,6 +999,11 @@ onUnmounted(() => {
   border: 2px solid #059669;
 }
 
+.legend-dot.entity {
+  background-color: #8B5CF6;
+  border: 2px solid #7C3AED;
+}
+
 .legend-divider {
   width: 1px;
   height: 20px;
@@ -865,6 +1028,17 @@ onUnmounted(() => {
     #6B7280 5px,
     transparent 5px,
     transparent 10px
+  );
+}
+
+.legend-line.inferred {
+  background-color: #8B5CF6;
+  background-image: repeating-linear-gradient(
+    to right,
+    #8B5CF6,
+    #8B5CF6 3px,
+    transparent 3px,
+    transparent 6px
   );
 }
 
@@ -1039,5 +1213,40 @@ onUnmounted(() => {
 .stat-label {
   font-size: 0.75rem;
   color: var(--text-color-secondary);
+}
+
+.reasoning-panel {
+  position: absolute;
+  bottom: 80px;
+  right: 1rem;
+  width: 420px;
+  max-height: 500px;
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  z-index: 100;
+}
+
+.reasoning-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background-color: var(--surface-ground);
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.reasoning-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reasoning-header h3 i {
+  color: var(--primary-color);
 }
 </style>

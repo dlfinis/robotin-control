@@ -129,46 +129,18 @@
                 />
               </div>
               
-              <!-- Sources Panel - Collapsible -->
-              <div v-if="getUniqueSources(message.sources).length && !message.isStreaming" class="sources-panel">
-                <div class="sources-header" @click="toggleSources(message.id)">
-                  <i class="pi pi-bookmark"></i>
-                  <span>Sources ({{ getUniqueSources(message.sources).length }})</span>
-                  <Tag 
-                    :value="`${Math.round(getAverageRelevance(getUniqueSources(message.sources)) * 100)}% relevance`"
-                    :severity="getRelevanceSeverity(getAverageRelevance(getUniqueSources(message.sources)))"
-                    class="relevance-tag"
-                  />
-                  <i :class="expandedSources[message.id] ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" class="expand-icon"></i>
-                </div>
-                
-                <div v-show="expandedSources[message.id]" class="sources-list">
-                  <div 
-                    v-for="(source, idx) in getUniqueSources(message.sources)" 
-                    :key="source.documentId || idx"
-                    class="source-item"
-                    :class="{ 'context-chunk': source.isContextChunk }"
-                  >
-                    <div class="source-header">
-                      <span class="source-number">[{{ idx + 1 }}]</span>
-                      <span class="source-name" :title="source.documentName || 'Unknown'">{{ source.documentName || 'Unknown document' }}</span>
-                      <Tag 
-                        v-if="source.isContextChunk"
-                        value="context"
-                        severity="info"
-                        class="context-badge"
-                        v-tooltip="`Context chunk ${source.contextDistance && source.contextDistance > 0 ? '+' : ''}${source.contextDistance} from primary`"
-                      />
-                      <Tag 
-                        :value="`${Math.round((source.relevance || 0) * 100)}%`"
-                        :severity="getRelevanceSeverity(source.relevance || 0)"
-                        class="source-relevance"
-                      />
-                    </div>
-                    <p class="source-content">{{ truncate(source.content, 150) }}</p>
-                  </div>
-                </div>
-              </div>
+              <!-- Sources Panel - Enhanced with Knowledge System -->
+              <EnhancedSourcesPanel
+                v-if="(getUniqueSources(message.sources).length || message.inferredSources?.length || message.knowledgeSources?.length) && !message.isStreaming"
+                :sources="getUniqueSources(message.sources)"
+                :inferred-sources="message.inferredSources"
+                :knowledge-sources="message.knowledgeSources"
+                :reasoning-paths="message.reasoningPaths"
+                :inference-id="message.inferenceId"
+                :project-id="projectStore.currentProject?.id"
+                :initially-expanded="expandedSources[message.id]"
+                @feedback="(type) => onSourceFeedback(message.id, type)"
+              />
               
               <!-- Confidence badge -->
               <div v-if="message.confidence && !message.isStreaming" class="message-meta">
@@ -315,6 +287,7 @@ import { useProjectStore } from '@/stores/projects';
 import { useSettingsStore, type InferenceLevel } from '@/stores/settings';
 import { usePersonalityStore, type PersonalityType } from '@/stores/personality';
 import PersonalitySelector from '@/components/PersonalitySelector.vue';
+import EnhancedSourcesPanel from '@/components/EnhancedSourcesPanel.vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -571,10 +544,6 @@ function toggleThinking(messageId: string) {
   expandedThinking[messageId] = !expandedThinking[messageId];
 }
 
-function toggleSources(messageId: string) {
-  expandedSources[messageId] = !expandedSources[messageId];
-}
-
 function copyMessage(content: string) {
   navigator.clipboard.writeText(content).then(() => {
     toast.add({
@@ -593,17 +562,6 @@ function copyMessage(content: string) {
   });
 }
 
-function getAverageRelevance(sources: Source[]): number {
-  if (!sources || sources.length === 0) return 0;
-  return sources.reduce((sum, s) => sum + (s.relevance || 0), 0) / sources.length;
-}
-
-function getRelevanceSeverity(relevance: number): string {
-  if (relevance >= 0.8) return 'success';
-  if (relevance >= 0.5) return 'warning';
-  return 'secondary';
-}
-
 function formatTime(timestamp: Date | string): string {
   const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -619,10 +577,9 @@ function getConfidenceSeverity(confidence: string): string {
   return map[confidence] || 'secondary';
 }
 
-function truncate(text: string | undefined, length: number): string {
-  if (!text) return '';
-  if (text.length <= length) return text;
-  return text.slice(0, length) + '...';
+function onSourceFeedback(messageId: string, type: 'positive' | 'negative'): void {
+  // Track feedback in analytics (optional)
+  console.log(`Source feedback for message ${messageId}: ${type}`);
 }
 </script>
 

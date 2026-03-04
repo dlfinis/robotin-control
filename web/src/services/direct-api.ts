@@ -207,6 +207,43 @@ export const logsApi = {
 };
 
 // Re-export for compatibility
+// Knowledge System API
+export const knowledgeApi = {
+  // Query with knowledge inference
+  query: (data: { 
+    query: string; 
+    context?: { projectId?: string; documentIds?: string[]; sessionId?: string };
+    options?: { maxDepth?: number; minConfidence?: number; includePaths?: boolean; maxResults?: number };
+  }) => fetchApi('POST', '/api/knowledge/query', data),
+  
+  // Get knowledge graph for project
+  getGraph: (projectId: string) => fetchApi('GET', `/api/knowledge/projects/${projectId}/graph`),
+  
+  // Save knowledge graph
+  saveGraph: (projectId: string, graph: any) => fetchApi('POST', `/api/knowledge/projects/${projectId}/graph`, graph),
+  
+  // Delete knowledge graph
+  deleteGraph: (projectId: string) => fetchApi('DELETE', `/api/knowledge/projects/${projectId}/graph`),
+  
+  // Submit feedback
+  submitFeedback: (feedback: {
+    inferenceId: string;
+    userId: string;
+    type: 'positive' | 'negative' | 'neutral';
+    rating?: number;
+    comment?: string;
+  }) => fetchApi('POST', '/api/knowledge/feedback', feedback),
+  
+  // Get cache statistics
+  getCacheStats: () => fetchApi('GET', '/api/knowledge/cache/stats'),
+  
+  // Clear cache
+  clearCache: (projectId?: string) => fetchApi('POST', '/api/knowledge/cache/clear', { projectId }),
+  
+  // Get feedback statistics
+  getFeedbackStats: (projectId: string) => fetchApi('GET', `/api/knowledge/feedback/stats?projectId=${projectId}`),
+};
+
 export const api = {
   get: (url: string) => fetchApi('GET', url),
   post: (url: string, data?: any) => fetchApi('POST', url, data),

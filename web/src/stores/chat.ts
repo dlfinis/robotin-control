@@ -13,6 +13,32 @@ export interface Source {
   isContextChunk?: boolean;
   primaryChunkId?: string;
   contextDistance?: number;
+  // Knowledge system fields
+  confidence?: number;
+  inferenceType?: string;
+  connectionPath?: Array<{ id: string; name?: string; label?: string; type: string }>;
+  explanation?: string;
+  entityType?: string;
+  entityName?: string;
+  relationType?: string;
+  relatedEntities?: Array<{ name: string; type: string; relation?: string }>;
+}
+
+export interface ReasoningPath {
+  id: string;
+  type: string;
+  inferenceType?: string;
+  confidence: number;
+  nodes: Array<{
+    id: string;
+    name?: string;
+    label?: string;
+    type: 'entity' | 'document' | 'topic' | 'concept' | 'chunk';
+    confidence?: number;
+  }>;
+  explanation?: string;
+  sourceDocument?: { id: string; name?: string };
+  timestamp?: string;
 }
 
 export interface Message {
@@ -20,6 +46,11 @@ export interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
   sources?: Source[];
+  // Knowledge system sources
+  inferredSources?: Source[];
+  knowledgeSources?: Source[];
+  reasoningPaths?: ReasoningPath[];
+  inferenceId?: string;
   confidence?: 'high' | 'medium' | 'low' | 'insufficient';
   thinking?: string;
   usedThinking?: boolean;
