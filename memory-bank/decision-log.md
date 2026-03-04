@@ -1,5 +1,98 @@
 # Registro de Decisiones del Proyecto
 
+## 2026-03-04: Testing Strategy & Validation Suite
+
+### Contexto
+Después de implementar el Knowledge Inference System, se identificó la necesidad de un sistema de testing robusto que permita validar el comportamiento del sistema con LLMs reales. Los tests unitarios con mocks no son suficientes para validar la calidad de las respuestas del sistema RAG.
+
+### Decisiones
+
+#### 1. Estrategia de Testing de 3 Niveles
+- **Unit Tests** - Tests rápidos sin dependencias externas
+- **Integration Tests** - Tests con mocks para flujos completos
+- **Validation Tests** - Tests con LLM real para validar calidad
+
+#### 2. Test Environment Configuration
+- **Decisión**: Crear `.env.test` separado del `.env.local`
+- **Razón**: Permite configurar API keys específicas para testing
+- **Beneficio**: Tests de validación pueden ejecutarse en cualquier entorno
+
+#### 3. Direct Service Access para Tests
+- **Decisión**: Crear `ingestion-helper.ts` con acceso directo a servicios
+- **Razón**: Evitar dependencia del servidor API para tests de validación
+- **Implementación**: 
+  - `ingestDocumentDirect()` - Ingestión sincrónica para tests
+  - `createTestProjectDirect()` - Creación de proyectos vía MetadataStore
+  - `checkDocumentStatus()` - Verificación de estado de indexación
+
+#### 4. Parser Context Binding Fix
+- **Problema**: Los parsers fallaban en tests con `TypeError: undefined is not an object`
+- **Causa**: Bun maneja el contexto `this` diferente en ciertos escenarios
+- **Solución**: Inline de métodos `bufferToString` en todos los parsers
+- **Parsers arreglados**: OpenAPIParser, PlantUMLParser, y todos los demás
+
+#### 5. Path Aliases para Tests
+- **Decisión**: Configurar aliases en `bunfig.toml`
+- **Razón**: Permitir imports `@/` desde archivos de test
+- **Configuración**:
+  ```toml
+  [alias]
+  "@" = "./src"
+  "@core" = "./src/core"
+  ```
+
+### Implementación
+
+**Archivos creados:**
+- `.env.test` - Configuración de entorno de test
+- `tests/utils/ingestion-helper.ts` - Helpers de ingestión directa
+- `tests/utils/test-helpers.ts` - Helpers generales de test
+- `tests/utils/test-config.ts` - Configuración de tests
+- `tests/validation/simple-indexing.test.ts` - Test de indexación
+- `tests/validation/database-config.test.ts` - Test de configuración
+- `tests/validation/indexing-diagnostic.test.ts` - Diagnóstico de indexación
+
+**Tests de validación implementados:**
+- Simple Indexing: 4/4 tests pasando
+- Database Config: 7/9 tests pasando (2 requieren servidor)
+- Indexing Diagnostic: Funcional
+
+### Métricas
+
+**Cobertura de Tests:**
+- Unit tests: 46 pasando
+- Integration tests: 26 skipped (requieren configuración)
+- Validation tests: 4+ pasando (con LLM real)
+
+**Comandos disponibles:**
+```bash
+bun test                    # Unit + Integration
+bun run test:validation     # Validation tests (INCLUDE_VALIDATION=true)
+bun run test:ci            # CI/CD con cobertura
+```
+
+### Consecuencias
+
+**Positivas:**
+- Tests de validación con LLM real funcionando
+- Ingestión directa para tests rápidos
+- Parser fixes mejoran estabilidad general
+- Infraestructura lista para evaluación continua
+
+**Negativas/Riesgos:**
+- Tests de validación son lentos (requieren LLM)
+- Algunos tests requieren servidor corriendo
+- Costo de API keys para tests frecuentes
+
+### Próximos Pasos
+
+1. **Evaluation Framework** - Integrar RAGAS/DeepEval
+2. **Gold Dataset** - Crear dataset de evaluación
+3. **CI/CD Pipeline** - Automatizar tests de validación
+4. **Performance Benchmarks** - Tests de rendimiento
+
+---
+
 ## 2026-02-28: Knowledge Inference & Reasoning System
 
 ### Contexto

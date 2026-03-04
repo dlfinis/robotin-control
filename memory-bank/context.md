@@ -2,10 +2,26 @@
 
 ## Estado Actual del Proyecto
 
-**Fase**: Sprint 10 - Knowledge Inference & Reasoning System (Completado)  
-**Fecha**: 2026-02-28
+**Fase**: Sprint 13 - Testing Strategy & Validation Suite (Completado)  
+**Fecha**: 2026-03-04
 
 **Funcionalidades implementadas**:
+
+### Testing Suite (Nuevo - Sprint 13)
+- ✅ **Test Environment Configuration** - `.env.test` con API keys para testing
+- ✅ **Validation Test Suite** - Tests de validación con LLM real:
+  - `simple-indexing.test.ts` - Validación de indexación de documentos
+  - `database-config.test.ts` - Validación de configuración
+  - `indexing-diagnostic.test.ts` - Diagnóstico del pipeline de indexación
+- ✅ **Test Helpers** - Utilidades para tests:
+  - `ingestion-helper.ts` - Acceso directo a servicios de ingestión
+  - `test-helpers.ts` - Helpers para crear proyectos y documentos de prueba
+  - `test-config.ts` - Configuración y utilidades de test
+- ✅ **Parser Fixes** - Arreglos en parsers para soportar tests:
+  - OpenAPIParser - Manejo correcto de contexto `this`
+  - PlantUMLParser - Manejo correcto de contexto `this`
+  - Todos los parsers ahora funcionan en entorno de test
+- ✅ **Path Aliases** - Configuración de aliases en `bunfig.toml` para imports en tests
 
 ### Core Backend
 - ✅ **LlamaIndex Integration** - Chunking semántico con sentence/paragraph/markdown strategies
@@ -59,6 +75,8 @@
 - ✅ **Chunking de calidad** - de básico a LlamaIndex semántico
 - ✅ **URLs de API** - corrección de rutas relativas vs absolutas
 - ✅ **Botones de acción** - copy, regenerate, stop en mensajes
+- ✅ **Parser Context Binding** - Arreglo de `this` context en todos los parsers para compatibilidad con Bun tests
+- ✅ **Test Infrastructure** - Sistema completo de tests de validación con ingestión directa
 
 ### Logging Estratégico
 - ✅ **Logger utility** - Niveles DEBUG/INFO/WARN/ERROR
@@ -102,9 +120,21 @@
 │   │   ├── stores/                 # Pinia stores
 │   │   └── services/               # API clients
 │   └── eslint.config.js
-├── tests/                          # Tests unitarios
-│   └── core/
-│       └── knowledge/              # Tests del sistema de conocimiento
+├── tests/                          # ⭐ NEW: Testing Suite Completo
+│   ├── unit/                       # Tests unitarios (sin dependencias externas)
+│   ├── integration/                # Tests de integración (con mocks)
+│   ├── validation/                 # ⭐ NEW: Tests de validación (con LLM real)
+│   │   ├── simple-indexing.test.ts
+│   │   ├── database-config.test.ts
+│   │   ├── indexing-diagnostic.test.ts
+│   │   ├── knowledge-inference-quality.test.ts
+│   │   ├── chunk-quality.test.ts
+│   │   ├── llm-connection.test.ts
+│   │   └── llm-quality.test.ts
+│   └── utils/                      # ⭐ NEW: Test helpers
+│       ├── test-helpers.ts
+│       ├── ingestion-helper.ts
+│       └── test-config.ts
 ├── .husky/                         # Git hooks
 │   └── pre-commit
 ├── docs/                           # Documentación
@@ -153,7 +183,14 @@ bun run lint             # Lint backend + frontend
 bun run lint:fix         # Auto-fix ambos
 bun run format           # Formatear backend
 bun run typecheck        # Typecheck backend
-bun test                 # Ejecutar tests
+
+# Tests
+bun test                 # Tests unitarios + integración
+bun run test:quick       # Tests unitarios solamente
+bun run test:integration # Tests de integración
+bun run test:validation  # ⭐ NEW: Tests de validación (requiere INCLUDE_VALIDATION=true)
+bun run test:regression  # Tests de regresión
+bun run test:ci          # Tests para CI/CD con cobertura
 
 # Git hooks
 bun run prepare          # Instala Husky (automático)
@@ -162,6 +199,24 @@ bun run prepare          # Instala Husky (automático)
 ---
 
 ## Historial de Sprints
+
+### Sprint 13 - Testing Strategy & Validation Suite ✅
+**Fecha**: 2026-03-04
+
+**Implementado:**
+- ✅ Test Environment Configuration (`.env.test`)
+- ✅ Validation Test Suite con LLM real
+- ✅ Test Helpers para ingestión directa (`ingestion-helper.ts`)
+- ✅ Path aliases en `bunfig.toml` para tests
+- ✅ Parser fixes para compatibilidad con Bun tests
+- ✅ Simple Indexing Test - 4/4 tests pasando
+- ✅ Database Config Test - 7/9 tests pasando (2 requieren servidor)
+
+**Estadísticas:**
+- ~500 líneas de código nuevo
+- 4 tests de validación pasando
+- Tests unitarios: 46 pasando
+- Tests integración: 26 skipped (requieren mocks/configuración)
 
 ### Sprint 10 - Knowledge Inference & Reasoning System ✅
 **Fecha**: 2026-02-28
@@ -376,7 +431,10 @@ Agentic RAG es estándar en 2026. Permite sistemas autónomos que se auto-correg
 ### Código
 - **Backend**: ~15,000 líneas TypeScript
 - **Frontend**: ~8,000 líneas Vue/TS
-- **Tests**: 53 tests pasando
+- **Tests**: 
+  - Unitarios: 46 pasando
+  - Integración: 26 skipped (requieren configuración)
+  - Validación: 4+ pasando (con LLM real)
 - **Cobertura**: Variable por módulo
 
 ### Documentación
@@ -432,5 +490,5 @@ pm2 reload ecosystem.config.cjs          # Reload sin downtime
 
 ---
 
-*Última actualización: 2026-02-28*  
-*Estado: Knowledge Inference System implementado, listo para integración (Fase 4)*
+*Última actualización: 2026-03-04*  
+*Estado: Testing Suite completo implementado. Parser fixes aplicados. Sistema listo para desarrollo continuo.*
