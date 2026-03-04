@@ -4,6 +4,11 @@
  * Common utilities for tests.
  */
 
+import { config } from "dotenv";
+
+// Load test environment
+config({ path: ".env.test" });
+
 import { expect } from "bun:test";
 
 /**
