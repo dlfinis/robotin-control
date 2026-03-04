@@ -8,7 +8,7 @@
  * - Context window retrieves relevant surrounding chunks
  */
 
-import { describe, it, expect, beforeAll } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { skipValidation } from "../utils/test-config";
 import { getRetrievalService } from "@/core/query/retrieval.service";
 import { createTestProject, uploadTestDocument, waitForIndexing, cleanupTestData } from "../utils/test-helpers";
