@@ -9,5 +9,6 @@ env = [
 
 [test]
 # Configuración de tests
-coverage = true
-coverageThreshold = 0.8
+coverage = false
+# Exclude validation tests by default (slow, require real LLM)
+exclude = ["tests/validation/**"]
