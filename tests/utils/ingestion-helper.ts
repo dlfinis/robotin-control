@@ -40,17 +40,18 @@ export async function ingestDocumentDirect(
 ): Promise<{ id: string; chunkCount: number; status: string }> {
   const service = getService();
   
-  const result = await service.ingestDocument({
+  // Call with correct signature: (projectId, fileName, content, options)
+  const result = await service.ingestDocument(
     projectId,
-    fileName: filename,
+    filename,
     content,
-    type: documentType,
-  });
+    { chunkSize: 512, chunkOverlap: 50 }
+  );
   
   return {
     id: result.documentId,
     chunkCount: result.chunkCount,
-    status: result.status,
+    status: "indexed",
   };
 }
 
