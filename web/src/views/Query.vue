@@ -274,7 +274,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, watch, reactive, computed, onMounted } from 'vue';
+import { ref, nextTick, watch, reactive, computed, onMounted, useTemplateRef } from 'vue';
 import Button from 'primevue/button';
 import Textarea from 'primevue/textarea';
 import ToggleButton from 'primevue/togglebutton';
@@ -300,7 +300,7 @@ const toast = useToast();
 const newMessage = ref('');
 const useThinking = ref(false);
 const error = ref<string | null>(null);
-const messagesContainer = ref<HTMLElement>();
+const messagesContainer = useTemplateRef<HTMLElement>('messagesContainer');
 const expandedThinking = reactive<Record<string, boolean>>({});
 const expandedSources = reactive<Record<string, boolean>>({});
 const currentCancelFn = ref<(() => void) | null>(null);

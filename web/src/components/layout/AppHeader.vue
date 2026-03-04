@@ -248,7 +248,8 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { useProjectStore } from '@/stores/projects';
 import { settingsApi } from '@/services/api/settings';
 
-const props = defineProps<{
+// Vue 3.5+ defineProps destructuring - sidebarOpen prefixed with _ to indicate unused
+const { sidebarOpen: _sidebarOpen } = defineProps<{
   sidebarOpen: boolean;
 }>();
 

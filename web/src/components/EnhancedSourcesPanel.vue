@@ -9,17 +9,17 @@
         
         <!-- Source Type Indicators -->
         <div class="source-indicators">
-          <span v-if="directSources.length > 0" class="indicator direct" v-tooltip="`${directSources.length} direct sources`">
+          <span v-if="directSourcesList.length > 0" class="indicator direct" v-tooltip="`${directSourcesList.length} direct sources`">
             <i class="pi pi-file"></i>
-            {{ directSources.length }}
+            {{ directSourcesList.length }}
           </span>
-          <span v-if="inferredSources.length > 0" class="indicator inferred" v-tooltip="`${inferredSources.length} inferred connections`">
+          <span v-if="inferredSourcesList.length > 0" class="indicator inferred" v-tooltip="`${inferredSourcesList.length} inferred connections`">
             <i class="pi pi-share-alt"></i>
-            {{ inferredSources.length }}
+            {{ inferredSourcesList.length }}
           </span>
-          <span v-if="knowledgeSources.length > 0" class="indicator knowledge" v-tooltip="`${knowledgeSources.length} knowledge graph`">
+          <span v-if="knowledgeSourcesList.length > 0" class="indicator knowledge" v-tooltip="`${knowledgeSourcesList.length} knowledge graph`">
             <i class="pi pi-sitemap"></i>
-            {{ knowledgeSources.length }}
+            {{ knowledgeSourcesList.length }}
           </span>
         </div>
       </div>
@@ -54,13 +54,13 @@
 
       <!-- Direct Sources Tab -->
       <div v-if="activeTab === 'direct'" class="tab-content">
-        <div v-if="directSources.length === 0" class="empty-tab">
+        <div v-if="directSourcesList.length === 0" class="empty-tab">
           <i class="pi pi-inbox"></i>
           <p>No direct sources found</p>
         </div>
         <div v-else class="sources-list">
           <div
-            v-for="(source, index) in directSources"
+            v-for="(source, index) in directSourcesList"
             :key="source.id || index"
             class="source-item direct-source"
             :class="{ expanded: isSourceExpanded(source.id || index) }"
@@ -96,14 +96,14 @@
 
       <!-- Inferred Sources Tab -->
       <div v-if="activeTab === 'inferred'" class="tab-content">
-        <div v-if="inferredSources.length === 0" class="empty-tab">
+        <div v-if="inferredSourcesList.length === 0" class="empty-tab">
           <i class="pi pi-share-alt"></i>
           <p>No inferred connections</p>
           <span class="empty-hint">Knowledge inference will suggest related content</span>
         </div>
         <div v-else class="sources-list">
           <div
-            v-for="(source, index) in inferredSources"
+            v-for="(source, index) in inferredSourcesList"
             :key="source.id || index"
             class="source-item inferred-source"
             :class="{ 
@@ -162,14 +162,14 @@
 
       <!-- Knowledge Graph Tab -->
       <div v-if="activeTab === 'knowledge'" class="tab-content">
-        <div v-if="knowledgeSources.length === 0" class="empty-tab">
+        <div v-if="knowledgeSourcesList.length === 0" class="empty-tab">
           <i class="pi pi-sitemap"></i>
           <p>No knowledge graph connections</p>
           <span class="empty-hint">Build your knowledge graph by adding more documents</span>
         </div>
         <div v-else class="sources-list">
           <div
-            v-for="(source, index) in knowledgeSources"
+            v-for="(source, index) in knowledgeSourcesList"
             :key="source.id || index"
             class="source-item knowledge-source"
             :class="{ expanded: isSourceExpanded(`knowledge-${index}`) }"
@@ -214,16 +214,16 @@
       </div>
 
       <!-- Reasoning Paths Section -->
-      <div v-if="reasoningPaths.length > 0" class="reasoning-section">
+      <div v-if="reasoningPathsList.length > 0" class="reasoning-section">
         <div class="section-header" @click="showReasoning = !showReasoning">
           <i class="pi pi-sitemap"></i>
           <span>Reasoning Paths</span>
-          <Tag :value="reasoningPaths.length.toString()" severity="info" class="section-count" />
+          <Tag :value="reasoningPathsList.length.toString()" severity="info" class="section-count" />
           <i :class="showReasoning ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" class="expand-icon"></i>
         </div>
         <div v-show="showReasoning" class="reasoning-content">
           <ReasoningPathsComponent
-            :paths="reasoningPaths as any"
+            :paths="reasoningPathsList as any"
             :inference-id="inferenceId"
             :show-feedback-button="true"
             @feedback="onReasoningFeedback"
@@ -234,7 +234,7 @@
       <!-- Footer Actions -->
       <div class="panel-footer">
         <Button
-          v-if="inferredSources.length > 0"
+          v-if="inferredSourcesList.length > 0"
           icon="pi pi-thumbs-up"
           label="Helpful"
           text
@@ -242,7 +242,7 @@
           @click="submitFeedback('positive')"
         />
         <Button
-          v-if="inferredSources.length > 0"
+          v-if="inferredSourcesList.length > 0"
           icon="pi pi-thumbs-down"
           label="Not Helpful"
           text
@@ -299,7 +299,16 @@ interface ReasoningPath {
   explanation?: string;
 }
 
-const props = defineProps<{
+// Vue 3.5+ defineProps destructuring with defaults
+const {
+  sources = [],
+  inferredSources = [],
+  knowledgeSources = [],
+  reasoningPaths = [],
+  inferenceId = undefined,
+  projectId = undefined,
+  initiallyExpanded = false,
+} = defineProps<{
   sources: Source[];
   inferredSources?: Source[];
   knowledgeSources?: Source[];
@@ -317,7 +326,7 @@ const router = useRouter();
 const toast = useToast();
 
 // State
-const isExpanded = ref(props.initiallyExpanded ?? false);
+const isExpanded = ref(initiallyExpanded);
 const activeTab = ref('direct');
 const expandedSources = ref<Set<string>>(new Set());
 const showReasoning = ref(false);
@@ -330,31 +339,31 @@ const tabs = [
 ];
 
 // Computed
-const directSources = computed(() => props.sources || []);
-const inferredSources = computed(() => (props.inferredSources || []).map(s => ({
+const directSourcesList = computed(() => sources);
+const inferredSourcesList = computed(() => inferredSources.map(s => ({
   ...s,
   confidence: s.confidence ?? 0,
 })));
-const knowledgeSources = computed(() => props.knowledgeSources || []);
-const reasoningPaths = computed(() => props.reasoningPaths || []);
+const knowledgeSourcesList = computed(() => knowledgeSources);
+const reasoningPathsList = computed(() => reasoningPaths);
 
 const availableTabs = computed(() => {
   return tabs
     .map(tab => ({
       ...tab,
-      count: tab.id === 'direct' ? directSources.value.length :
-             tab.id === 'inferred' ? inferredSources.value.length :
-             knowledgeSources.value.length,
+      count: tab.id === 'direct' ? directSourcesList.value.length :
+             tab.id === 'inferred' ? inferredSourcesList.value.length :
+             knowledgeSourcesList.value.length,
     }))
     .filter(tab => tab.count > 0);
 });
 
 const totalSourcesCount = computed(() => {
-  return directSources.value.length + inferredSources.value.length + knowledgeSources.value.length;
+  return directSourcesList.value.length + inferredSourcesList.value.length + knowledgeSourcesList.value.length;
 });
 
 const averageRelevance = computed(() => {
-  const allSources = [...directSources.value, ...inferredSources.value];
+  const allSources = [...directSourcesList.value, ...inferredSourcesList.value];
   if (allSources.length === 0) return 0;
   const total = allSources.reduce((sum, s) => sum + (s.relevance || s.confidence || 0), 0);
   return total / allSources.length;
@@ -420,14 +429,14 @@ function getEntityIcon(type: string): string {
 }
 
 async function submitFeedback(type: 'positive' | 'negative'): Promise<void> {
-  if (!props.inferenceId) {
+  if (!inferenceId) {
     emit('feedback', type);
     return;
   }
   
   try {
     await knowledgeApi.submitFeedback({
-      inferenceId: props.inferenceId,
+      inferenceId: inferenceId,
       userId: 'current-user', // TODO: Get from auth
       type,
     });
@@ -456,8 +465,8 @@ function onReasoningFeedback(feedback: { inferenceId: string; type: string }): v
 }
 
 function openKnowledgeGraph(): void {
-  if (props.projectId) {
-    router.push(`/knowledge?project=${props.projectId}`);
+  if (projectId) {
+    router.push(`/knowledge?project=${projectId}`);
   } else {
     router.push('/knowledge');
   }

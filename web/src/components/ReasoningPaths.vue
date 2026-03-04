@@ -7,7 +7,7 @@
         <span>Reasoning Paths</span>
         <Tag 
           v-if="paths.length > 0" 
-          :value="`${paths.length} path${paths.length > 1 ? 's' : ''}`" 
+          :value="`${paths.length} path${paths?.length > 1 ? 's' : ''}`" 
           severity="info"
           class="path-count"
         />
@@ -35,7 +35,7 @@
     </div>
 
     <!-- Empty State -->
-    <div v-if="paths.length === 0" class="paths-empty">
+    <div v-if="paths?.length === 0" class="paths-empty">
       <i class="pi pi-share-alt empty-icon"></i>
       <p>No reasoning paths available</p>
       <span class="empty-hint">Knowledge inference will generate connections between concepts</span>
@@ -221,7 +221,12 @@ interface ReasoningPath {
   metadata?: Record<string, any>;
 }
 
-const props = defineProps<{
+// Vue 3.5+ defineProps destructuring with defaults
+const { 
+  paths, 
+  inferenceId = undefined, 
+  showFeedbackButton = false 
+} = defineProps<{
   paths: ReasoningPath[];
   inferenceId?: string;
   showFeedbackButton?: boolean;
@@ -240,9 +245,9 @@ const feedbackRating = ref(0);
 const feedbackComment = ref('');
 const isSubmittingFeedback = ref(false);
 
-// Computed
+// Computed - Note: destructured props lose reactivity, use getter for paths
 const allExpanded = computed(() => {
-  return expandedPaths.value.length === props.paths.length && props.paths.length > 0;
+  return expandedPaths.value.length === paths.length && paths.length > 0;
 });
 
 // Methods
@@ -263,7 +268,7 @@ function toggleAllPaths(): void {
   if (allExpanded.value) {
     expandedPaths.value = [];
   } else {
-    expandedPaths.value = props.paths.map((_, i) => i);
+    expandedPaths.value = paths.map((_p: ReasoningPath, i: number) => i);
   }
 }
 
@@ -309,11 +314,11 @@ function formatTime(timestamp: string | Date): string {
 }
 
 async function submitPathFeedback(path: ReasoningPath, type: 'positive' | 'negative'): Promise<void> {
-  if (!props.inferenceId) return;
+  if (!inferenceId) return;
   
   try {
     await knowledgeApi.submitFeedback({
-      inferenceId: props.inferenceId,
+      inferenceId: inferenceId,
       userId: 'current-user', // TODO: Get from auth
       type,
     });
@@ -337,7 +342,7 @@ async function submitPathFeedback(path: ReasoningPath, type: 'positive' | 'negat
 }
 
 async function submitGeneralFeedback(): Promise<void> {
-  if (!props.inferenceId) {
+  if (!inferenceId) {
     showFeedbackDialog.value = false;
     return;
   }
@@ -348,7 +353,7 @@ async function submitGeneralFeedback(): Promise<void> {
     const type = feedbackRating.value >= 3 ? 'positive' : feedbackRating.value > 0 ? 'negative' : 'neutral';
     
     await knowledgeApi.submitFeedback({
-      inferenceId: props.inferenceId,
+      inferenceId: inferenceId,
       userId: 'current-user', // TODO: Get from auth
       type,
       rating: feedbackRating.value,
@@ -356,7 +361,7 @@ async function submitGeneralFeedback(): Promise<void> {
     });
     
     emit('feedback', {
-      inferenceId: props.inferenceId,
+      inferenceId: inferenceId,
       type,
       rating: feedbackRating.value,
       comment: feedbackComment.value,

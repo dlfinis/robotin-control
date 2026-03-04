@@ -68,7 +68,11 @@ import Tag from 'primevue/tag';
 import ProgressBar from 'primevue/progressbar';
 import { usePersonalityStore, type PersonalityType } from '@/stores/personality';
 
-const props = defineProps<{
+// Vue 3.5+ defineProps destructuring
+const { 
+  modelValue, 
+  sessionId: _sessionId = undefined 
+} = defineProps<{
   modelValue: PersonalityType;
   sessionId?: string;
 }>();
@@ -80,7 +84,7 @@ const emit = defineEmits<{
 
 const personalityStore = usePersonalityStore();
 const expanded = ref(false);
-const selectedType = computed(() => props.modelValue);
+const selectedType = computed(() => modelValue);
 
 const currentPersonality = computed(() => {
   return personalityStore.presets.find(p => p.type === selectedType.value);
@@ -113,7 +117,7 @@ function selectPersonality(type: PersonalityType) {
 // Load personalities on mount
 watch(() => personalityStore.presets.length, (len) => {
   if (len === 0) {
-    personalityStore.fetchPersonalities(props.sessionId);
+    personalityStore.fetchPersonalities(_sessionId);
   }
 }, { immediate: true });
 </script>

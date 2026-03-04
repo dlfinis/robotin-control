@@ -219,7 +219,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, nextTick, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 import cytoscape from 'cytoscape';
 import Button from 'primevue/button';
@@ -233,8 +233,8 @@ import ReasoningPaths from '@/components/ReasoningPaths.vue';
 const router = useRouter();
 const projectStore = useProjectStore();
 
-// Refs
-const graphRef = ref<HTMLElement>();
+// Refs - Vue 3.5+ useTemplateRef for template refs
+const graphRef = useTemplateRef<HTMLElement>('graphRef');
 const cy = ref<cytoscape.Core | null>(null);
 const isLoading = ref(false);
 const selectedNode = ref<any>(null);
