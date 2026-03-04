@@ -129,7 +129,11 @@ robotin-control/
 │   └── el-arte-de-vender/      # Proyecto demo
 ├── docs/                       # Documentación
 ├── memory-bank/                # Memoria del proyecto
-└── tests/                      # Tests
+└── tests/                      # ⭐ Testing Suite (3 niveles)
+    ├── unit/                   # Tests unitarios
+    ├── integration/            # Tests de integración
+    ├── validation/             # Tests de validación (LLM real)
+    └── utils/                  # Helpers de test
 ```
 
 ## 🔌 API Directa
@@ -185,6 +189,32 @@ Desde la UI (Settings → Embeddings Configuration):
 3. **Mistral** - Requiere API key, buen balance, 1024 dimensiones
 
 ## 🧪 Testing
+
+### Testing Automatizado
+
+El proyecto tiene una suite de testing de 3 niveles:
+
+```bash
+# Tests unitarios (rápidos, sin dependencias)
+bun test
+
+# Tests de integración (con mocks)
+bun run test:integration
+
+# Tests de validación (con LLM real - requieren API keys)
+INCLUDE_VALIDATION=true bun run test:validation
+```
+
+**Estructura de tests:**
+```
+tests/
+├── unit/              # Tests unitarios (46 pasando)
+├── integration/       # Tests de integración (26 skipped)
+└── validation/        # Tests con LLM real (4+ pasando)
+    ├── simple-indexing.test.ts
+    ├── database-config.test.ts
+    └── indexing-diagnostic.test.ts
+```
 
 ### Testing Manual
 
