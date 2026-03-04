@@ -69,17 +69,23 @@ export class PromptBuilder {
 			userPrompt,
 			contextChunks: selectedChunks,
 			estimatedTokens,
-			knowledgeContext: knowledgeResponse ? {
-				inferencesCount: knowledgeResponse.inferences?.length || 0,
-				confidence: knowledgeResponse.confidence,
-			} : undefined,
+			knowledgeContext: knowledgeResponse
+				? {
+						inferencesCount: knowledgeResponse.inferences?.length || 0,
+						confidence: knowledgeResponse.confidence,
+					}
+				: undefined,
 		};
 	}
 
 	/**
 	 * Build the system prompt with strict anti-hallucination instructions
 	 */
-	private buildSystemPrompt(intent: QueryIntent, format: ResponseFormat, hasKnowledgeContext = false): string {
+	private buildSystemPrompt(
+		intent: QueryIntent,
+		format: ResponseFormat,
+		hasKnowledgeContext = false,
+	): string {
 		const baseInstructions = `You are a technical documentation assistant. Your responses must be:
 
 1. **GROUNDED IN FACTS**: Only use information from the provided context. Do not use external knowledge.
@@ -124,7 +130,13 @@ Use markdown formatting:
 
 		const intentSpecific = this.getIntentSpecificInstructions(intent);
 
-		return baseInstructions + antiHallucination + formatInstructions + knowledgeInstructions + intentSpecific;
+		return (
+			baseInstructions +
+			antiHallucination +
+			formatInstructions +
+			knowledgeInstructions +
+			intentSpecific
+		);
 	}
 
 	/**
@@ -202,7 +214,10 @@ Use markdown formatting:
 			// Add inferred connections if present
 			if (chunk.inferredConnections && chunk.inferredConnections.length > 0) {
 				const connections = chunk.inferredConnections
-					.map((conn) => `- ${conn.entity} ${conn.relation} ${conn.target} (${(conn.confidence * 100).toFixed(0)}% confidence)`)
+					.map(
+						(conn) =>
+							`- ${conn.entity} ${conn.relation} ${conn.target} (${(conn.confidence * 100).toFixed(0)}% confidence)`,
+					)
 					.join("\n");
 				section += `\n\n**Inferred Connections**:\n${connections}`;
 			}

@@ -4,11 +4,11 @@ import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import { documentsRouter } from "./routes/documents";
+import knowledgeRouter from "./routes/knowledge";
 import { logsRouter } from "./routes/logs";
 import { projectsRouter } from "./routes/projects";
 import { queryRouter } from "./routes/query";
 import { statsRouter } from "./routes/stats";
-import knowledgeRouter from "./routes/knowledge";
 
 const app = new Hono();
 

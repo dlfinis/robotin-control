@@ -93,3 +93,21 @@ export type {
 	KnowledgeContext,
 	KnowledgePipeline,
 } from "./knowledge-integration";
+
+// Persistence
+export {
+	KnowledgePersistenceService,
+	getKnowledgePersistenceService,
+	resetKnowledgePersistenceService,
+} from "./knowledge-persistence";
+export type { PersistenceOptions } from "./knowledge-persistence";
+
+// Repository (for advanced use cases)
+export {
+	getKnowledgeRepository,
+	resetKnowledgeRepository,
+	type KnowledgeRepository,
+	type EntityRecord,
+	type RelationRecord,
+	type InferenceRecord,
+} from "../repositories/knowledge-repository";

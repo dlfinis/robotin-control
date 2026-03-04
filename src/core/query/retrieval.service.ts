@@ -2,8 +2,8 @@ import type { DocumentType, ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { getEmbedderService } from "../embedder/embedder.service";
 import {
-	getKnowledgeIntegrationService,
 	type KnowledgeResponse,
+	getKnowledgeIntegrationService,
 } from "../knowledge/knowledge-integration";
 import { type ContextualChunk, getContextWindowRetrieval } from "../retrieval/context-window";
 import { type SearchOptions, type SearchResult, getVectorStore } from "../storage/vector.store";
@@ -149,7 +149,7 @@ export class RetrievalService {
 			// Apply knowledge inference if enabled
 			let knowledgeResponse: KnowledgeResponse | undefined;
 			let inferenceTimeMs = 0;
-			
+
 			if (opts.enableKnowledgeInference) {
 				const inferenceStart = Date.now();
 				try {
@@ -159,7 +159,7 @@ export class RetrievalService {
 						opts,
 					);
 					inferenceTimeMs = Date.now() - inferenceStart;
-					
+
 					// Attach inferred connections to chunks
 					if (knowledgeResponse.inferences) {
 						chunks = this.attachInferencesToChunks(chunks, knowledgeResponse.inferences);
@@ -432,9 +432,10 @@ export class RetrievalService {
 		return chunks.map((chunk) => {
 			const relevantInferences = inferences.filter((inf) =>
 				// Check if inference evidence mentions this chunk or related content
-				inf.evidence.some((ev) =>
-					chunk.content.toLowerCase().includes(ev.toLowerCase()) ||
-					ev.toLowerCase().includes(chunk.content.toLowerCase().slice(0, 50)),
+				inf.evidence.some(
+					(ev) =>
+						chunk.content.toLowerCase().includes(ev.toLowerCase()) ||
+						ev.toLowerCase().includes(chunk.content.toLowerCase().slice(0, 50)),
 				),
 			);
 

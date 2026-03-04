@@ -6,14 +6,15 @@
  */
 
 import { Hono } from "hono";
-import { getLogger } from "../../utils/logger";
-import {
-	getKnowledgeIntegrationService,
-	type KnowledgeQuery,
-} from "../../core/knowledge/knowledge-integration";
-import { getKnowledgeGraphInferencer } from "../../core/knowledge/knowledge-inferencer";
 import { getContentAnalyzer } from "../../core/knowledge/content-analyzer";
 import { getDocumentRelationshipSystem } from "../../core/knowledge/document-relationships";
+import { getKnowledgeGraphInferencer } from "../../core/knowledge/knowledge-inferencer";
+import {
+	type KnowledgeQuery,
+	getKnowledgeIntegrationService,
+} from "../../core/knowledge/knowledge-integration";
+import { getKnowledgePersistenceService } from "../../core/knowledge/knowledge-persistence";
+import { getLogger } from "../../utils/logger";
 
 const logger = getLogger().child({ module: "KnowledgeAPI" });
 const app = new Hono();
@@ -23,6 +24,7 @@ const knowledgeService = getKnowledgeIntegrationService();
 const graphInferencer = getKnowledgeGraphInferencer();
 const contentAnalyzer = getContentAnalyzer();
 const docRelationshipSystem = getDocumentRelationshipSystem();
+const persistenceService = getKnowledgePersistenceService();
 
 /**
  * POST /api/knowledge/query
@@ -30,7 +32,7 @@ const docRelationshipSystem = getDocumentRelationshipSystem();
  */
 app.post("/query", async (c) => {
 	const startTime = Date.now();
-	
+
 	try {
 		const body = await c.req.json();
 		const { query, context, options } = body as KnowledgeQuery & { context?: string };
@@ -56,13 +58,16 @@ app.post("/query", async (c) => {
 
 		const duration = Date.now() - startTime;
 
-		logger.info({
-			query: query.slice(0, 100),
-			duration,
-			confidence: result.confidence,
-			sources: result.sources.length,
-			inferences: result.inferences?.length || 0,
-		}, "Knowledge query completed");
+		logger.info(
+			{
+				query: query.slice(0, 100),
+				duration,
+				confidence: result.confidence,
+				sources: result.sources.length,
+				inferences: result.inferences?.length || 0,
+			},
+			"Knowledge query completed",
+		);
 
 		return c.json({
 			...result,
@@ -73,10 +78,13 @@ app.post("/query", async (c) => {
 		});
 	} catch (error) {
 		logger.error({ error }, "Knowledge query failed");
-		return c.json({
-			error: "Knowledge query failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		}, 500);
+		return c.json(
+			{
+				error: "Knowledge query failed",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
 	}
 });
 
@@ -108,10 +116,13 @@ app.post("/infer", async (c) => {
 		});
 	} catch (error) {
 		logger.error({ error }, "Inference failed");
-		return c.json({
-			error: "Inference failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		}, 500);
+		return c.json(
+			{
+				error: "Inference failed",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
 	}
 });
 
@@ -128,14 +139,19 @@ app.post("/analyze", async (c) => {
 			return c.json({ error: "Content is required" }, 400);
 		}
 
-		logger.info({ docId: docId || "unknown", contentLength: content.length }, "Analysis request received");
+		logger.info(
+			{ docId: docId || "unknown", contentLength: content.length },
+			"Analysis request received",
+		);
 
 		// Create a simple chunk for analysis
-		const chunks = [{
-			id: `chunk-${Date.now()}`,
-			content,
-			metadata: {},
-		}];
+		const chunks = [
+			{
+				id: `chunk-${Date.now()}`,
+				content,
+				metadata: {},
+			},
+		];
 
 		const analysis = await contentAnalyzer.analyzeDocumentStructure(
 			chunks,
@@ -152,10 +168,13 @@ app.post("/analyze", async (c) => {
 		});
 	} catch (error) {
 		logger.error({ error }, "Analysis failed");
-		return c.json({
-			error: "Analysis failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		}, 500);
+		return c.json(
+			{
+				error: "Analysis failed",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
 	}
 });
 
@@ -192,10 +211,13 @@ app.post("/documents/related", async (c) => {
 		});
 	} catch (error) {
 		logger.error({ error }, "Related documents query failed");
-		return c.json({
-			error: "Related documents query failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		}, 500);
+		return c.json(
+			{
+				error: "Related documents query failed",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
 	}
 });
 
@@ -214,10 +236,7 @@ app.post("/documents/navigate", async (c) => {
 
 		logger.info({ documentId, maxDepth }, "Document navigation request received");
 
-		const results = docRelationshipSystem.navigateFromDocument(
-			documentId,
-			maxDepth ?? 3,
-		);
+		const results = docRelationshipSystem.navigateFromDocument(documentId, maxDepth ?? 3);
 
 		return c.json({
 			startDocument: documentId,
@@ -226,10 +245,13 @@ app.post("/documents/navigate", async (c) => {
 		});
 	} catch (error) {
 		logger.error({ error }, "Document navigation failed");
-		return c.json({
-			error: "Document navigation failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		}, 500);
+		return c.json(
+			{
+				error: "Document navigation failed",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
 	}
 });
 
@@ -245,9 +267,294 @@ app.get("/health", (c) => {
 			graphInferencer: !!graphInferencer,
 			contentAnalyzer: !!contentAnalyzer,
 			docRelationshipSystem: !!docRelationshipSystem,
+			persistenceService: !!persistenceService,
 		},
 		timestamp: new Date().toISOString(),
 	});
+});
+
+// ==================== Persistence Endpoints ====================
+
+/**
+ * GET /api/knowledge/projects/:projectId/graph
+ * Get knowledge graph for a project
+ */
+app.get("/projects/:projectId/graph", async (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		logger.info({ projectId }, "Loading knowledge graph");
+
+		const { entities, relations, inferences } = await persistenceService.loadKnowledgeGraph(projectId);
+
+		return c.json({
+			projectId,
+			entities,
+			relations,
+			inferences,
+			stats: {
+				entityCount: entities.length,
+				relationCount: relations.length,
+				inferenceCount: inferences.length,
+			},
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to load knowledge graph");
+		return c.json(
+			{
+				error: "Failed to load knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * POST /api/knowledge/projects/:projectId/graph
+ * Save knowledge graph for a project
+ */
+app.post("/projects/:projectId/graph", async (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+		const body = await c.req.json();
+		const { entities, relations, inferences, options } = body;
+
+		logger.info({ projectId, entities: entities?.length, relations: relations?.length }, "Saving knowledge graph");
+
+		const result = await persistenceService.persistKnowledgeGraph(
+			projectId,
+			entities || [],
+			relations || [],
+			inferences || [],
+			options,
+		);
+
+		return c.json({
+			projectId,
+			...result,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to save knowledge graph");
+		return c.json(
+			{
+				error: "Failed to save knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * DELETE /api/knowledge/projects/:projectId/graph
+ * Clear knowledge graph for a project
+ */
+app.delete("/projects/:projectId/graph", async (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		logger.info({ projectId }, "Clearing knowledge graph");
+
+		await persistenceService.clearKnowledgeGraph(projectId);
+
+		return c.json({
+			projectId,
+			cleared: true,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to clear knowledge graph");
+		return c.json(
+			{
+				error: "Failed to clear knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/projects/:projectId/stats
+ * Get knowledge graph statistics
+ */
+app.get("/projects/:projectId/stats", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		const stats = persistenceService.getStatistics(projectId);
+
+		return c.json({
+			projectId,
+			...stats,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get statistics");
+		return c.json(
+			{
+				error: "Failed to get statistics",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/projects/:projectId/entities
+ * Get all entities for a project
+ */
+app.get("/projects/:projectId/entities", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+		const type = c.req.query("type");
+
+		const { getKnowledgeRepository } = require("../../core/repositories/knowledge-repository");
+		const repository = getKnowledgeRepository();
+
+		const entities = repository.getEntitiesByProject(projectId, type as any);
+
+		return c.json({
+			projectId,
+			type: type || "all",
+			entities,
+			count: entities.length,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get entities");
+		return c.json(
+			{
+				error: "Failed to get entities",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/projects/:projectId/relations
+ * Get all relations for a project
+ */
+app.get("/projects/:projectId/relations", (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		const { getKnowledgeRepository } = require("../../core/repositories/knowledge-repository");
+		const repository = getKnowledgeRepository();
+
+		const relations = repository.getRelationsByProject(projectId);
+
+		return c.json({
+			projectId,
+			relations,
+			count: relations.length,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get relations");
+		return c.json(
+			{
+				error: "Failed to get relations",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * GET /api/knowledge/entities/:entityId
+ * Get entity by ID with related entities
+ */
+app.get("/entities/:entityId", (c) => {
+	try {
+		const entityId = c.req.param("entityId");
+
+		const { getKnowledgeRepository } = require("../../core/repositories/knowledge-repository");
+		const repository = getKnowledgeRepository();
+
+		const entity = repository.getEntityById(entityId);
+
+		if (!entity) {
+			return c.json({ error: "Entity not found" }, 404);
+		}
+
+		// Get related entities
+		const related = persistenceService.getRelatedEntities(entityId);
+
+		return c.json({
+			entity,
+			related,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to get entity");
+		return c.json(
+			{
+				error: "Failed to get entity",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * POST /api/knowledge/projects/:projectId/export
+ * Export knowledge graph to JSON
+ */
+app.post("/projects/:projectId/export", async (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+
+		logger.info({ projectId }, "Exporting knowledge graph");
+
+		const data = await persistenceService.exportToJSON(projectId);
+
+		return c.json(data);
+	} catch (error) {
+		logger.error({ error }, "Failed to export knowledge graph");
+		return c.json(
+			{
+				error: "Failed to export knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
+});
+
+/**
+ * POST /api/knowledge/projects/:projectId/import
+ * Import knowledge graph from JSON
+ */
+app.post("/projects/:projectId/import", async (c) => {
+	try {
+		const projectId = c.req.param("projectId");
+		const body = await c.req.json();
+		const { data, clearExisting } = body;
+
+		if (!data || !data.entities || !data.relations) {
+			return c.json({ error: "Invalid data format. Expected { entities, relations, inferences? }" }, 400);
+		}
+
+		logger.info({ projectId, clearExisting }, "Importing knowledge graph");
+
+		const result = await persistenceService.importFromJSON(projectId, data, { clearExisting });
+
+		return c.json({
+			projectId,
+			...result,
+		});
+	} catch (error) {
+		logger.error({ error }, "Failed to import knowledge graph");
+		return c.json(
+			{
+				error: "Failed to import knowledge graph",
+				message: error instanceof Error ? error.message : "Unknown error",
+			},
+			500,
+		);
+	}
 });
 
 export default app;
