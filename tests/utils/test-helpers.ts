@@ -119,47 +119,10 @@ export async function ingestTestDocument(
   content: string,
   documentType: "txt" | "openapi" | "plantuml" | "code" = "txt"
 ): Promise<{ id: string; chunkCount: number; status: string }> {
-  // Import services dynamically to avoid loading issues
-  const { IngestionService } = await import("../../src/core/ingestion/ingestion.service");
-  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
-  const { VectorStore } = await import("../../src/core/storage/vector.store");
-  const { ChunkingService } = await import("../../src/core/chunking/chunking.service");
-  const { EmbedderService } = await import("../../src/core/embeddings/embedder.service");
-  const { getConfig } = await import("../../src/config");
+  // Use the ingestion helper to avoid path alias issues
+  const { ingestDocumentDirect } = await import("./ingestion-helper");
   
-  const config = getConfig();
-  
-  // Initialize stores and services
-  const metadataStore = new MetadataStore(config.databasePath);
-  const vectorStore = await VectorStore.create(config.lanceDbPath);
-  const chunkingService = new ChunkingService();
-  const embedderService = new EmbedderService();
-  
-  const ingestionService = new IngestionService(
-    metadataStore,
-    vectorStore,
-    chunkingService,
-    embedderService
-  );
-  
-  try {
-    // Create document using ingestion service
-    const result = await ingestionService.ingestDocument({
-      projectId,
-      fileName: filename,
-      content,
-      type: documentType,
-    });
-    
-    return {
-      id: result.documentId,
-      chunkCount: result.chunkCount,
-      status: result.status,
-    };
-  } finally {
-    // Cleanup
-    await vectorStore.close();
-  }
+  return ingestDocumentDirect(projectId, filename, content, documentType);
 }
 
 /**
@@ -191,23 +154,9 @@ export async function checkDocumentIndexed(documentId: string): Promise<{
   status: string;
   chunkCount: number;
 }> {
-  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
-  const { getConfig } = await import("../../src/config");
+  const { checkDocumentStatus } = await import("./ingestion-helper");
   
-  const config = getConfig();
-  const metadataStore = new MetadataStore(config.databasePath);
-  
-  const doc = metadataStore.getDocumentById(documentId);
-  
-  if (!doc) {
-    return { indexed: false, status: "not_found", chunkCount: 0 };
-  }
-  
-  return {
-    indexed: doc.status === "indexed",
-    status: doc.status,
-    chunkCount: doc.chunkCount || 0,
-  };
+  return checkDocumentStatus(documentId);
 }
 
 /**
@@ -221,13 +170,9 @@ export async function getDocumentChunks(documentId: string): Promise<
     positionEnd: number;
   }>
 > {
-  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
-  const { getConfig } = await import("../../src/config");
+  const { getDocumentChunks: getChunks } = await import("./ingestion-helper");
   
-  const config = getConfig();
-  const metadataStore = new MetadataStore(config.databasePath);
-  
-  return metadataStore.getChunksByDocument(documentId);
+  return getChunks(documentId);
 }
 
 /**

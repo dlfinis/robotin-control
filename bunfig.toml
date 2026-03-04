@@ -7,6 +7,14 @@ env = [
   "ROBOTIN_LOG_LEVEL=debug"
 ]
 
+# Path aliases for tests
+[alias]
+"@" = "./src"
+"@core" = "./src/core"
+"@models" = "./src/models"
+"@utils" = "./src/utils"
+"@config" = "./src/config"
+
 [test]
 # Configuración de tests
 coverage = false
