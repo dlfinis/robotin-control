@@ -2,6 +2,10 @@
  * Test Helpers
  * 
  * Common utilities for tests.
+ * 
+ * IMPORTANT: These helpers use the API endpoints and direct service calls.
+ * For document indexing, use ingestTestDocument() which properly triggers
+ * the ingestion pipeline via IngestionService.
  */
 
 import { config } from "dotenv";
@@ -15,14 +19,14 @@ import { expect } from "bun:test";
  * Wait for a condition to be true
  */
 export async function waitFor(
-  condition: () => boolean,
+  condition: () => boolean | Promise<boolean>,
   timeout: number = 5000,
   interval: number = 100
 ): Promise<void> {
   const startTime = Date.now();
   
   while (Date.now() - startTime < timeout) {
-    if (condition()) {
+    if (await condition()) {
       return;
     }
     await new Promise(resolve => setTimeout(resolve, interval));
@@ -69,13 +73,16 @@ export async function deleteTestProject(projectId: string): Promise<void> {
 }
 
 /**
- * Upload a test document
+ * Upload a test document via API
+ * 
+ * NOTE: This only uploads the document. For indexing, use ingestTestDocument()
+ * which properly triggers the ingestion pipeline.
  */
 export async function uploadTestDocument(
   projectId: string,
   filename: string,
   content: string
-): Promise<{ id: string; name: string }> {
+): Promise<{ id: string; name: string; status: string }> {
   const API_BASE = process.env.TEST_API_URL || "http://localhost:3456";
   
   const blob = new Blob([content], { type: "text/plain" });
@@ -95,7 +102,71 @@ export async function uploadTestDocument(
 }
 
 /**
- * Wait for document to be indexed
+ * Ingest a test document using the ingestion service directly
+ * 
+ * This is the RECOMMENDED way to index documents in tests because it:
+ * 1. Creates the document record
+ * 2. Chunks the content
+ * 3. Generates embeddings
+ * 4. Stores in vector database
+ * 5. Updates document status to 'indexed'
+ * 
+ * @returns The document ID and chunk count
+ */
+export async function ingestTestDocument(
+  projectId: string,
+  filename: string,
+  content: string,
+  documentType: "txt" | "openapi" | "plantuml" | "code" = "txt"
+): Promise<{ id: string; chunkCount: number; status: string }> {
+  // Import services dynamically to avoid loading issues
+  const { IngestionService } = await import("../../src/core/ingestion/ingestion.service");
+  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
+  const { VectorStore } = await import("../../src/core/storage/vector.store");
+  const { ChunkingService } = await import("../../src/core/chunking/chunking.service");
+  const { EmbedderService } = await import("../../src/core/embeddings/embedder.service");
+  const { getConfig } = await import("../../src/config");
+  
+  const config = getConfig();
+  
+  // Initialize stores and services
+  const metadataStore = new MetadataStore(config.databasePath);
+  const vectorStore = await VectorStore.create(config.lanceDbPath);
+  const chunkingService = new ChunkingService();
+  const embedderService = new EmbedderService();
+  
+  const ingestionService = new IngestionService(
+    metadataStore,
+    vectorStore,
+    chunkingService,
+    embedderService
+  );
+  
+  try {
+    // Create document using ingestion service
+    const result = await ingestionService.ingestDocument({
+      projectId,
+      fileName: filename,
+      content,
+      type: documentType,
+    });
+    
+    return {
+      id: result.documentId,
+      chunkCount: result.chunkCount,
+      status: result.status,
+    };
+  } finally {
+    // Cleanup
+    await vectorStore.close();
+  }
+}
+
+/**
+ * Wait for document to be indexed via API polling
+ * 
+ * This polls the API until the document status is 'indexed'.
+ * Use this after uploadTestDocument() if not using ingestTestDocument().
  */
 export async function waitForIndexing(
   documentId: string,
@@ -108,8 +179,55 @@ export async function waitForIndexing(
     if (!response.ok) return false;
     
     const doc = await response.json();
-    return doc.indexed === true;
+    return doc.status === "indexed";
   }, timeout);
+}
+
+/**
+ * Check if a document has been indexed by querying the metadata store directly
+ */
+export async function checkDocumentIndexed(documentId: string): Promise<{
+  indexed: boolean;
+  status: string;
+  chunkCount: number;
+}> {
+  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
+  const { getConfig } = await import("../../src/config");
+  
+  const config = getConfig();
+  const metadataStore = new MetadataStore(config.databasePath);
+  
+  const doc = metadataStore.getDocumentById(documentId);
+  
+  if (!doc) {
+    return { indexed: false, status: "not_found", chunkCount: 0 };
+  }
+  
+  return {
+    indexed: doc.status === "indexed",
+    status: doc.status,
+    chunkCount: doc.chunkCount || 0,
+  };
+}
+
+/**
+ * Get chunks for a document from the metadata store
+ */
+export async function getDocumentChunks(documentId: string): Promise<
+  Array<{
+    id: string;
+    content: string;
+    positionStart: number;
+    positionEnd: number;
+  }>
+> {
+  const { MetadataStore } = await import("../../src/core/storage/metadata.store");
+  const { getConfig } = await import("../../src/config");
+  
+  const config = getConfig();
+  const metadataStore = new MetadataStore(config.databasePath);
+  
+  return metadataStore.getChunksByDocument(documentId);
 }
 
 /**
@@ -163,6 +281,49 @@ export function generateTestContent(paragraphs: number = 3): string {
     .fill(null)
     .map(() => lorem[Math.floor(Math.random() * lorem.length)])
     .join("\n\n");
+}
+
+/**
+ * Generate test content about a specific topic for knowledge testing
+ */
+export function generateTopicContent(topic: string, details: string): string {
+  return `
+# ${topic}
+
+This document contains information about ${topic}.
+
+## Overview
+
+${topic} is an important concept in software development. ${details}
+
+## Key Features
+
+- Feature 1: Primary functionality of ${topic}
+- Feature 2: Secondary capabilities and integrations
+- Feature 3: Advanced use cases and optimizations
+
+## Implementation Details
+
+When implementing ${topic}, consider the following:
+
+1. Architecture patterns and best practices
+2. Performance implications and optimization strategies
+3. Security considerations and access controls
+4. Integration with existing systems
+
+## Examples
+
+Here are some practical examples of ${topic} in action:
+
+Example 1: Basic usage scenario
+Example 2: Advanced configuration
+Example 3: Integration patterns
+
+## Conclusion
+
+${topic} provides significant value when properly implemented and maintained.
+Understanding the core concepts is essential for effective utilization.
+`;
 }
 
 /**
