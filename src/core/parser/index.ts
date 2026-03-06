@@ -10,3 +10,10 @@ export { CsvParser } from "./csv.parser";
 export { JsonParser } from "./json.parser";
 export { YamlParser } from "./yaml.parser";
 export { CodeParser } from "./code.parser";
+export { SemanticCodeParser, createCodeParser } from "./semantic-code.parser";
+export type {
+	CodeEntity,
+	CodeDependency,
+	BusinessPattern,
+	SemanticCodeMetadata,
+} from "./semantic-code.parser";

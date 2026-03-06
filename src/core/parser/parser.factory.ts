@@ -7,6 +7,7 @@ import { OpenAPIParser } from "./openapi.parser";
 import type { DocumentParser } from "./parser.interface";
 import { PdfParser } from "./pdf.parser";
 import { PlantUMLParser } from "./plantuml.parser";
+import { SemanticCodeParser } from "./semantic-code.parser";
 import { TxtParser } from "./txt.parser";
 import { YamlParser } from "./yaml.parser";
 
@@ -24,6 +25,7 @@ export class ParserFactory {
 	private static jsonParser = new JsonParser();
 	private static yamlParser = new YamlParser();
 	private static codeParser = new CodeParser();
+	private static semanticCodeParser = new SemanticCodeParser();
 
 	/**
 	 * Get a parser for a specific document type
@@ -50,7 +52,8 @@ export class ParserFactory {
 			case "yaml" as DocumentType:
 				return ParserFactory.yamlParser;
 			case "code" as DocumentType:
-				return ParserFactory.codeParser;
+				// Use semantic parser for code files
+				return ParserFactory.semanticCodeParser;
 			default:
 				throw new Error(`Unsupported document type: ${type}`);
 		}
@@ -85,8 +88,8 @@ export class ParserFactory {
 		}
 
 		// Code files (check before YAML to avoid conflicts)
-		if (ParserFactory.codeParser.canParse(input, fileName)) {
-			return { parser: ParserFactory.codeParser, type: "code" as DocumentType };
+		if (ParserFactory.semanticCodeParser.canParse(input, fileName)) {
+			return { parser: ParserFactory.semanticCodeParser, type: "code" as DocumentType };
 		}
 
 		// Config/Spec formats

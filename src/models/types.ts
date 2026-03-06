@@ -172,6 +172,60 @@ export interface CodeMetadata {
 	estimatedComplexity: "low" | "medium" | "high";
 	hasComments: boolean;
 	hasTests: boolean;
+	// Semantic analysis fields (optional for backward compatibility)
+	entities?: CodeEntity[];
+	dependencies?: CodeDependency[];
+	patterns?: BusinessPattern[];
+	complexity?: CodeComplexityMetrics;
+	exports?: string[];
+	entryPoints?: string[];
+}
+
+export interface CodeEntity {
+	type: "function" | "class" | "method" | "interface" | "variable" | "import";
+	name: string;
+	lineStart: number;
+	lineEnd: number;
+	signature?: string;
+	docstring?: string;
+	parameters?: string[];
+	returnType?: string;
+	modifiers?: string[];
+	isExported?: boolean;
+	isAsync?: boolean;
+	isStatic?: boolean;
+}
+
+export interface CodeDependency {
+	source: string;
+	items: string[];
+	isDefault?: boolean;
+	line: number;
+}
+
+export interface BusinessPattern {
+	type:
+		| "crud"
+		| "validation"
+		| "auth"
+		| "api_endpoint"
+		| "service"
+		| "repository"
+		| "event_handler"
+		| "config"
+		| "test";
+	name: string;
+	confidence: number;
+	entities: string[];
+	lineStart: number;
+	lineEnd: number;
+}
+
+export interface CodeComplexityMetrics {
+	cyclomatic: number;
+	cognitive: number;
+	linesOfCode: number;
+	commentRatio: number;
 }
 
 // ============================================================================
