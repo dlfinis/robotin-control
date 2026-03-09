@@ -1,5 +1,5 @@
 /**
- * Índice de contratos - Interfaces para arquitectura SOLID
+ * Índice de Contratos - Interfaces para arquitectura SOLID
  *
  * Este archivo exporta todos los contratos definidos para mantener
  * una arquitectura desacoplada basada en principios SOLID.
@@ -74,9 +74,9 @@ export type {
 	IQueryHandler,
 	IKnowledgeService,
 	Query,
-	QueryRequest,
+	QueryRequest as RetrievalQueryRequest,
 	QueryResponse,
-	QueryContext,
+	QueryContext as RetrievalQueryContext,
 	Source as RetrievalSource,
 	ResponseMetadata as RetrievalResponseMetadata,
 	RetrievalOptions,
@@ -121,5 +121,8 @@ export {
 	QueryPipelineBuilder,
 } from "./handler-contracts";
 
-// Re-exportar tipos base
-export type { DocumentType } from "../../models/types";
+// Exportar tokens de servicio
+export {
+	SERVICE_TOKENS,
+	type ServiceTokens,
+} from "../container/di-container";
