@@ -87,7 +87,7 @@ export class OpenAPIParser implements DocumentParser {
 		if (!input) {
 			return false;
 		}
-		
+
 		// Inline buffer conversion to avoid 'this' binding issues
 		const contentStr = Buffer.isBuffer(input) ? input.toString("utf-8") : input;
 		const content = contentStr.slice(0, 1000);

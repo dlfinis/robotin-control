@@ -1,6 +1,14 @@
 // Query Engine exports
-export { QueryEngine, getQueryEngine } from "./query-engine";
-export type { QueryOptions, QueryResult } from "./query-engine";
+export {
+	QueryEngine,
+	getQueryEngine,
+	resetQueryEngine,
+} from "./query-engine";
+export type {
+	QueryOptions,
+	QueryResult,
+	ReasoningVisibility,
+} from "./query-engine";
 
 export { QueryAnalyzer, getQueryAnalyzer } from "./query-analyzer";
 export type { QueryIntent, AnalyzedQuery } from "./query-analyzer";
@@ -18,3 +26,10 @@ export type {
 	ConfidenceLevel,
 	ResponseMetadata,
 } from "./response-processor";
+
+// Re-exportar tipos de reasoning para conveniencia
+export type {
+	SequentialReasoningResult,
+	ReasoningStep,
+	ReasoningAction,
+} from "../reasoning/sequential-reasoner";
