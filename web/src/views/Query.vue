@@ -92,8 +92,8 @@
             
             <!-- Content -->
             <div class="message-content">
-              <!-- Thinking indicator -->
-              <div v-if="(message.thinking || message.isStreaming) && message.role === 'assistant'" class="thinking-box">
+              <!-- Thinking indicator - Legacy format -->
+              <div v-if="(message.thinking || message.isStreaming) && message.role === 'assistant' && !message.reasoningSteps" class="thinking-box">
                 <div class="thinking-header" @click="!message.isStreaming && toggleThinking(message.id)">
                   <i class="pi pi-brain"></i>
                   <span v-if="message.isStreaming && !message.thinking">Analyzing...</span>
@@ -104,6 +104,15 @@
                 </div>
                 <pre v-if="expandedThinking[message.id] && !message.isStreaming" class="thinking-content">{{ message.thinking }}</pre>
               </div>
+              
+              <!-- Reasoning Visualizer - New SOLID Architecture -->
+              <ReasoningVisualizer
+                v-if="message.reasoningSteps && message.reasoningSteps.length > 0 && message.role === 'assistant'"
+                :steps="message.reasoningSteps"
+                :total-confidence="message.reasoningConfidence || 0"
+                :is-streaming="message.isStreaming"
+                :current-step="message.currentReasoningStep"
+              />
               
               <!-- Message text with markdown and citations -->
               <div class="message-text markdown-body" v-html="renderMessage(message)"></div>
@@ -288,6 +297,7 @@ import { useSettingsStore, type InferenceLevel } from '@/stores/settings';
 import { usePersonalityStore, type PersonalityType } from '@/stores/personality';
 import PersonalitySelector from '@/components/PersonalitySelector.vue';
 import EnhancedSourcesPanel from '@/components/EnhancedSourcesPanel.vue';
+import ReasoningVisualizer from '@/components/ReasoningVisualizer.vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';

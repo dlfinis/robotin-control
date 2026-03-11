@@ -10,6 +10,13 @@ export type {
 	ReasoningVisibility,
 } from "./query-engine";
 
+// Dependency Injection Query Engine (SOLID Architecture)
+export {
+	QueryEngineDI,
+	createQueryEngineDI,
+} from "./query-engine-di";
+export type { QueryEngineDIDependencies } from "./query-engine-di";
+
 export { QueryAnalyzer, getQueryAnalyzer } from "./query-analyzer";
 export type { QueryIntent, AnalyzedQuery } from "./query-analyzer";
 

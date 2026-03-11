@@ -41,6 +41,19 @@ export interface ReasoningPath {
   timestamp?: string;
 }
 
+export interface ReasoningStep {
+  stepNumber: number;
+  totalSteps: number;
+  action: 'retrieve' | 'analyze' | 'synthesize' | 'verify' | string;
+  thought: string;
+  query?: string;
+  confidence: number;
+  partialConclusion?: string;
+  sources: Source[];
+  isRevision?: boolean;
+  revisesStep?: number;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -50,6 +63,10 @@ export interface Message {
   inferredSources?: Source[];
   knowledgeSources?: Source[];
   reasoningPaths?: ReasoningPath[];
+  // SOLID Architecture: Reasoning steps from sequential thinking
+  reasoningSteps?: ReasoningStep[];
+  reasoningConfidence?: number;
+  currentReasoningStep?: number;
   inferenceId?: string;
   confidence?: 'high' | 'medium' | 'low' | 'insufficient';
   thinking?: string;
