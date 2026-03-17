@@ -40,3 +40,16 @@ export type {
 	ReasoningStep,
 	ReasoningAction,
 } from "../reasoning/sequential-reasoner";
+
+// LangGraph.js Integration (Nuevo)
+export {
+	executeQuery,
+	executeWorkflow,
+	createLangGraphAdapter,
+	compareEngines,
+} from "../langgraph";
+export type {
+	QueryState,
+	Source as LangGraphSource,
+	ReasoningStep as LangGraphReasoningStep,
+} from "../langgraph";
