@@ -19,16 +19,14 @@ src/core/langgraph/
 ├── query-graph.ts        # Grafo LangGraph.js
 ├── workflow.ts           # Workflow LlamaIndex
 ├── adapter.ts            # Adaptador compatible con API existente
-├── nodes/                # Nodos individuales
-│   ├── retrieve.ts
-│   ├── analyze.ts
-│   ├── synthesize.ts
-│   └── verify.ts
-└── llamadeploy/          # Configuración de deployment
-    ├── deployment.yaml
-    ├── Dockerfile
-    └── README.md
+└── nodes/                # Nodos individuales
+    ├── retrieve.ts
+    ├── analyze.ts
+    ├── synthesize.ts
+    └── verify.ts
 ```
+
+> **Nota:** La configuración de deployment (Docker/K8s) se agregará en fase de producción.
 
 ## 🚀 Uso Rápido
 
@@ -104,30 +102,39 @@ START → retrieve → analyze → [needsMoreContext?] → expandQuery → retri
 | **Persistence** | Manual | Checkpointers |
 | **Observability** | Logs básicos | LangSmith integrado |
 
-## 🚢 Deployment con Llama-Deploy
+## 🚢 Deployment (Fase Futura)
 
-### Local
+> **Nota:** El deployment con Docker/Kubernetes es opcional y se recomienda para fases avanzadas de producción.
+
+### Opción 1: Bun/Node Directo (Recomendado para desarrollo)
 
 ```bash
-# Instalar llama-deploy
+# Ejecutar directamente
+bun run src/main.ts
+
+# O con PM2 para producción simple
+pm2 start bun --name "robotin" -- run src/main.ts
+```
+
+### Opción 2: Llama-Deploy (Fase de Escalabilidad)
+
+```bash
+# Instalar llama-deploy (cuando sea necesario)
 pip install llama-deploy
 
-# Desplegar
-cd src/core/langgraph/llamadeploy
-llamactl deploy --config deployment.yaml
+# Configurar deployment.yaml
+# Ver docs/llamadeploy-example.yaml (plantilla de referencia)
 ```
 
-### Docker
+### Opción 3: Docker/Kubernetes (Fase Enterprise)
+
+> Para cuando necesites orquestación y auto-scaling
 
 ```bash
-docker build -t robotin-query-service -f src/core/langgraph/llamadeploy/Dockerfile .
-docker run -p 8000:8000 robotin-query-service
-```
+# Construir imagen (cuando sea necesario)
+docker build -t robotin-query-service -f Dockerfile .
 
-### Kubernetes
-
-```bash
-llamactl generate-k8s --config deployment.yaml --output k8s/
+# O usar Kubernetes
 kubectl apply -f k8s/
 ```
 
@@ -188,11 +195,21 @@ bun run -e "
 
 ## 🔮 Roadmap
 
-- [ ] Integrar LangSmith para observabilidad avanzada
-- [ ] Implementar human-in-the-loop UI
-- [ ] Agregar persistencia con Redis/PostgreSQL
-- [ ] Configurar auto-scaling con llama-deploy
-- [ ] Migrar completamente desde QueryEngineDI
+### Fase 1: Integración (Actual)
+- [x] Integrar LangGraph.js como alternativa
+- [x] Adaptador compatible con API existente
+- [ ] Pruebas y validación
+
+### Fase 2: Observabilidad (Próxima)
+- [ ] Integrar LangSmith para tracing
+- [ ] Dashboard de métricas
+- [ ] Alertas de anomalías
+
+### Fase 3: Producción (Futuro)
+- [ ] Persistencia de estado (Redis/PostgreSQL)
+- [ ] Human-in-the-loop UI
+- [ ] Configuración de deployment (Docker/K8s) - **Opcional**
+- [ ] Auto-scaling con llama-deploy - **Opcional**
 
 ## 📚 Recursos
 

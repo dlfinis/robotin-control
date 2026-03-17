@@ -179,15 +179,23 @@ const openai = new OpenAI({
 
 ## 🟡 Medio Impacto: Mejoras Sugeridas
 
-### 4. Deployment Manual → Llama-Deploy
+### 4. Deployment Manual → Opciones para Producción (Fase Futura)
 
 **Estado Actual:**
-- Sin estrategia de deployment definida
-- Arquitectura monolítica
+- Ejecución con Bun/Node directo
+- Sin necesidad inmediata de orquestación
 
-**Solución: Llama-Deploy**
+**Opciones para Fase de Producción:**
+
+**Opción A: PM2 (Recomendado para producción simple)**
+```bash
+pm2 start bun --name "robotin" -- run src/main.ts
+pm2 scale robotin 3  # Escalar a 3 instancias
+```
+
+**Opción B: Llama-Deploy (Para microservicios)**
 ```yaml
-# deployment.yaml
+# deployment.yaml - Para fase avanzada
 name: robotin-rag
 workflows:
   - name: query_workflow
@@ -195,11 +203,10 @@ workflows:
     replicas: 3
 ```
 
-**Beneficios:**
-- ✅ Microservicios con workflows de LlamaIndex
-- ✅ Escalabilidad independiente
-- ✅ Fault tolerance integrada
-- ✅ Async-first
+**Cuándo considerar:**
+- Cuando necesites escalabilidad automática
+- Cuando tengas múltiples equipos trabajando en diferentes servicios
+- Cuando necesites alta disponibilidad (99.9%+)
 
 ---
 
