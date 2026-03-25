@@ -110,7 +110,7 @@
                 v-if="message.reasoningSteps && message.reasoningSteps.length > 0 && message.role === 'assistant'"
                 :steps="message.reasoningSteps"
                 :total-confidence="message.reasoningConfidence || 0"
-                :is-streaming="message.isStreaming"
+                :is-streaming="!!message.isStreaming"
                 :current-step="message.currentReasoningStep"
               />
               
