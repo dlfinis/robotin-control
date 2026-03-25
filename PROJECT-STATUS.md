@@ -280,11 +280,35 @@ web/src/views/
 - [x] Re-ranking con Cohere
 - [ ] Knowledge Graph integration
 
-### Fase 3: Advanced Features
-- [ ] Multi-modal: PDF con imágenes
-- [ ] Agent Mode para análisis profundo
-- [ ] Fine-tuning con feedback
-- [ ] Streaming de respuestas
+### Fase 3: Advanced Features (En Progreso)
+
+| Componente | Estado | Tests | Comentarios |
+|------------|--------|-------|-------------|
+| **UnifiedAIConfig** | ✅ Completado | 22 pass | Generic provider configuration |
+| **ModelRegistry** | ✅ Completado | - | 17 models with capabilities & costs |
+| **UnifiedAIClient** | ✅ Completado | - | OpenAI-compatible client |
+| **AIService** | ✅ Completado | - | Multi-provider with automatic fallback |
+| **MultiModal PDF** | 🔄 Pendiente | - | Image extraction from PDFs |
+| **Agent Mode** | 🔄 Pendiente | - | Intelligent task execution |
+| **Streaming** | 🔄 Pendiente | - | Real-time responses |
+| **Feedback System** | 🔄 Pendiente | - | Fine-tuning con feedback |
+
+#### Configuration Examples
+
+```bash
+# New unified approach (recommended)
+AI_PROVIDER_1_NAME=deepseek
+AI_PROVIDER_1_KEY=sk-...
+AI_PROVIDER_1_MODEL=deepseek-chat
+
+AI_PROVIDER_2_NAME=groq
+AI_PROVIDER_2_KEY=gsk-...
+AI_PROVIDER_2_MODEL=llama-3.1-70b-versatile
+
+# Legacy approach (still supported)
+DEEPSEEK_API_KEY=sk-...
+OPENAI_API_KEY=sk-...
+```
 
 ---
 
