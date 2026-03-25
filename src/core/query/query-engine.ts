@@ -1,3 +1,4 @@
+import { QueryTracer, isLangfuseConfigured } from "@/core/observability";
 import type { ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { type LLMOptions, getLLMService } from "../llm/llm.service";
@@ -25,6 +26,7 @@ export type { ReasoningVisibility };
  */
 export interface QueryOptions {
 	projectId?: ProjectId;
+	sessionId?: string;
 	format?: ResponseFormat;
 	temperature?: number;
 	maxTokens?: number;
@@ -86,6 +88,11 @@ export interface QueryResult {
 		 * @since 0.2.0
 		 */
 		reasoningConfidence?: number;
+		/**
+		 * ID de trace en Langfuse (si está habilitado)
+		 * @since 0.3.0
+		 */
+		traceId?: string;
 	};
 	error?: string;
 	/**
@@ -136,8 +143,25 @@ export class QueryEngine {
 		const opts = { ...DEFAULT_QUERY_OPTIONS, ...options };
 		const startTime = Date.now();
 
+		// Crear tracer de Langfuse si está configurado
+		const tracer = isLangfuseConfigured()
+			? new QueryTracer(question, {
+					projectId: opts.projectId || "default",
+					sessionId: opts.sessionId,
+					tags: [opts.reasoningVisibility || "hidden"],
+				})
+			: null;
+
 		try {
 			logger.info({ query: question, projectId: opts.projectId }, "Query started");
+
+			// Tracing: inicio
+			if (tracer) {
+				tracer.startStep("query_analysis", {
+					forceSequentialThinking: opts.forceSequentialThinking,
+					reasoningVisibility: opts.reasoningVisibility,
+				});
+			}
 
 			// Step 1: Analyze query
 			const analyzed = this.analyzer.analyze(question);
@@ -145,6 +169,14 @@ export class QueryEngine {
 			// Step 2: Determine if sequential thinking is needed
 			const needsSequentialThinking =
 				opts.forceSequentialThinking || requiresSequentialThinking(question);
+
+			// Tracing: fin análisis
+			if (tracer) {
+				tracer.endStep("query_analysis", {
+					needsSequentialThinking,
+					queryType: analyzed.type,
+				});
+			}
 
 			logger.debug(
 				{
@@ -156,15 +188,30 @@ export class QueryEngine {
 			);
 
 			// Step 3: Route to appropriate execution strategy
+			let result: QueryResult;
 			if (needsSequentialThinking) {
 				logger.info({ query: question }, "Using sequential thinking for complex query");
-				return this.executeSequentialQuery(question, analyzed, opts, startTime);
+				if (tracer) tracer.addScore("sequential_thinking", 1);
+				result = await this.executeSequentialQuery(question, analyzed, opts, startTime, tracer);
+			} else {
+				result = await this.executeStandardQuery(question, analyzed, opts, startTime, tracer);
 			}
 
-			return this.executeStandardQuery(question, analyzed, opts, startTime);
+			// Agregar traceId a metadata
+			if (tracer && result.metadata) {
+				result.metadata.traceId = tracer.getTraceId();
+			}
+
+			return result;
 		} catch (error) {
 			const errorMessage = error instanceof Error ? error.message : "Unknown error";
 			logger.error({ error, query: question }, "Query failed");
+
+			// Trace del error
+			if (tracer) {
+				tracer.addScore("error", 0, errorMessage);
+				tracer.finish("", { error: true });
+			}
 
 			return {
 				success: false,
@@ -176,6 +223,7 @@ export class QueryEngine {
 					retrievalTimeMs: 0,
 					generationTimeMs: 0,
 					chunksRetrieved: 0,
+					traceId: tracer?.getTraceId(),
 				},
 				error: errorMessage,
 			};
@@ -196,24 +244,67 @@ export class QueryEngine {
 		analyzed: AnalyzedQuery,
 		options: Required<QueryOptions>,
 		startTime: number,
+		tracer: QueryTracer | null = null,
 	): Promise<QueryResult> {
+		// Tracing: inicio sequential thinking
+		if (tracer) {
+			tracer.startStep("sequential_reasoning", { visibility: options.reasoningVisibility });
+		}
+
 		// Create sequential reasoner with injected dependencies
 		const reasoner = createSequentialReasoner({
 			visibility: options.reasoningVisibility,
 			projectId: options.projectId,
 			retrieveFn: async (query, limit = 10) => {
-				return this.retrieval.retrieve(this.analyzer.analyze(query), {
+				if (tracer) {
+					tracer.startStep("retrieval", { query, limit });
+				}
+				const results = await this.retrieval.retrieve(this.analyzer.analyze(query), {
 					projectId: options.projectId,
 					limit: limit ?? 10,
-					threshold: 0.5, // Umbral más bajo para búsqueda amplia
+					threshold: 0.5,
 				});
+				if (tracer) {
+					tracer.endStep("retrieval", { resultsFound: results.length });
+					tracer.logRetrieval({
+						query,
+						resultsCount: results.length,
+						sources: results.map((r) => ({
+							id: r.chunkId || r.documentId,
+							relevance: r.relevance,
+							documentName: r.documentName,
+						})),
+						latencyMs: 0,
+					});
+				}
+				return results;
 			},
 			generateFn: async (prompt) => {
+				if (tracer) {
+					tracer.startStep("llm_generation");
+				}
 				const llm = await this.llmPromise;
 				const response = await llm.generate(prompt, {
 					temperature: options.temperature,
 					maxTokens: options.maxTokens,
 				});
+				if (tracer) {
+					tracer.logLLMGeneration({
+						name: "sequential_reasoning_step",
+						model: response.model || "unknown",
+						input: prompt,
+						output: response.content,
+						usage: {
+							inputTokens: response.tokensUsed ? Math.floor(response.tokensUsed * 0.7) : 0,
+							outputTokens: response.tokensUsed ? Math.floor(response.tokensUsed * 0.3) : 0,
+							totalTokens: response.tokensUsed || 0,
+						},
+					});
+					tracer.endStep("llm_generation", {
+						tokensUsed: response.tokensUsed,
+						model: response.model,
+					});
+				}
 				return response.content;
 			},
 		});
@@ -225,10 +316,25 @@ export class QueryEngine {
 		// Calculate retrieval time (approximate from steps)
 		const retrievalTimeMs = reasoningResult.steps
 			.filter((s) => s.action === "retrieve")
-			.reduce((sum, s) => sum + 100, 0); // Estimación simplificada
+			.reduce((sum, s) => sum + 100, 0);
 
 		// Calculate generation time
 		const generationTimeMs = totalTime - retrievalTimeMs;
+
+		// Tracing: fin sequential thinking
+		if (tracer) {
+			tracer.endStep("sequential_reasoning", {
+				stepsExecuted: reasoningResult.metadata.totalStepsExecuted,
+				confidence: reasoningResult.totalConfidence,
+			});
+			tracer.addScore("confidence", reasoningResult.totalConfidence);
+			tracer.addScore("steps", reasoningResult.metadata.totalStepsExecuted / 10); // Normalizado
+			tracer.finish(reasoningResult.finalAnswer, {
+				sourcesCount: reasoningResult.finalSources.length,
+				confidence: reasoningResult.totalConfidence,
+				queryTimeMs: totalTime,
+			});
+		}
 
 		logger.info(
 			{
@@ -253,6 +359,7 @@ export class QueryEngine {
 				chunksRetrieved: reasoningResult.finalSources.length,
 				usedSequentialThinking: true,
 				reasoningConfidence: reasoningResult.totalConfidence,
+				traceId: tracer?.getTraceId(),
 			},
 		};
 
@@ -275,7 +382,11 @@ export class QueryEngine {
 		analyzed: AnalyzedQuery,
 		options: Required<QueryOptions>,
 		startTime: number,
+		tracer: QueryTracer | null = null,
 	): Promise<QueryResult> {
+		// Tracing: retrieval
+		if (tracer) tracer.startStep("retrieval");
+
 		// Step 1: Retrieve relevant chunks
 		const retrievalStart = Date.now();
 		const chunks = await this.retrieval.retrieve(analyzed, {
@@ -285,10 +396,31 @@ export class QueryEngine {
 		});
 		const retrievalTimeMs = Date.now() - retrievalStart;
 
+		// Tracing: fin retrieval
+		if (tracer) {
+			tracer.endStep("retrieval", { chunksFound: chunks.length });
+			tracer.logRetrieval({
+				query: question,
+				resultsCount: chunks.length,
+				sources: chunks.map((c) => ({
+					id: c.chunkId || c.documentId,
+					relevance: c.relevance,
+					documentName: c.documentName,
+				})),
+				latencyMs: retrievalTimeMs,
+			});
+		}
+
 		// Step 2: Check if we have any relevant information
 		if (chunks.length === 0) {
 			logger.warn({ query: question }, "No relevant chunks found");
 			const processed = this.responseProcessor.processNoInfoResponse(Date.now() - startTime);
+
+			// Tracing: no info
+			if (tracer) {
+				tracer.addScore("no_info", 1);
+				tracer.finish(processed.answer, { noInfo: true });
+			}
 
 			return {
 				success: true,
@@ -301,9 +433,13 @@ export class QueryEngine {
 					generationTimeMs: 0,
 					chunksRetrieved: 0,
 					usedSequentialThinking: false,
+					traceId: tracer?.getTraceId(),
 				},
 			};
 		}
+
+		// Tracing: generation
+		if (tracer) tracer.startStep("generation");
 
 		// Step 3: Build prompt
 		const prompt = this.promptBuilder.build(analyzed, chunks, options.format);
@@ -319,6 +455,25 @@ export class QueryEngine {
 		const llmResponse = await llm.generate(prompt.userPrompt, llmOptions);
 		const generationTimeMs = Date.now() - generationStart;
 
+		// Tracing: LLM generation
+		if (tracer) {
+			tracer.logLLMGeneration({
+				name: "rag_response",
+				model: llmResponse.model || "unknown",
+				input: prompt.userPrompt,
+				output: llmResponse.content,
+				usage: {
+					inputTokens: llmResponse.tokensUsed ? Math.floor(llmResponse.tokensUsed * 0.7) : 0,
+					outputTokens: llmResponse.tokensUsed ? Math.floor(llmResponse.tokensUsed * 0.3) : 0,
+					totalTokens: llmResponse.tokensUsed || 0,
+				},
+			});
+			tracer.endStep("generation", {
+				tokensUsed: llmResponse.tokensUsed,
+				model: llmResponse.model,
+			});
+		}
+
 		// Step 5: Process response
 		const processed = this.responseProcessor.process(
 			llmResponse,
@@ -327,6 +482,18 @@ export class QueryEngine {
 		);
 
 		const totalTime = Date.now() - startTime;
+
+		// Tracing: scores y fin
+		if (tracer) {
+			const confidenceScore = this.mapConfidenceToScore(processed.confidence);
+			tracer.addScore("confidence", confidenceScore);
+			tracer.addScore("source_count", Math.min(chunks.length / 5, 1));
+			tracer.finish(processed.answer, {
+				sourcesCount: chunks.length,
+				confidence: confidenceScore,
+				queryTimeMs: totalTime,
+			});
+		}
 
 		logger.info(
 			{
@@ -352,6 +519,7 @@ export class QueryEngine {
 				tokensUsed: llmResponse.tokensUsed,
 				modelUsed: llmResponse.model,
 				usedSequentialThinking: false,
+				traceId: tracer?.getTraceId(),
 			},
 		};
 	}
@@ -364,6 +532,19 @@ export class QueryEngine {
 		if (numericConfidence >= 0.6) return "medium";
 		if (numericConfidence >= 0.4) return "low";
 		return "insufficient";
+	}
+
+	/**
+	 * Map categorical confidence to numeric score
+	 */
+	private mapConfidenceToScore(confidence: QueryResult["confidence"]): number {
+		const scores: Record<QueryResult["confidence"], number> = {
+			high: 0.85,
+			medium: 0.65,
+			low: 0.45,
+			insufficient: 0.2,
+		};
+		return scores[confidence];
 	}
 
 	/**

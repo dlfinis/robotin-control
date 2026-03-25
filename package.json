@@ -55,6 +55,7 @@
     "js-yaml": "^4.1.1",
     "keyv": "^4.5.4",
     "langchain": "^1.2.33",
+    "langfuse": "^3.38.6",
     "llamaindex": "^0.12.1",
     "mammoth": "^1.11.0",
     "openai": "^6.17.0",
@@ -62,6 +63,7 @@
     "pino": "^8.17.0",
     "unstructured-client": "^0.30.3",
     "yaml": "^2.3.4",
+    "youtube-dl-exec": "^3.1.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {
