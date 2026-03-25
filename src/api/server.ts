@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import { documentsRouter } from "./routes/documents";
+import ingestionRouter from "./routes/ingestion";
 import knowledgeRouter from "./routes/knowledge";
 import { logsRouter } from "./routes/logs";
 import { projectsRouter } from "./routes/projects";
@@ -32,6 +33,7 @@ app.get("/health", (c) => c.json({ status: "ok", timestamp: new Date().toISOStri
 // API Routes
 app.route("/api/projects", projectsRouter);
 app.route("/api/documents", documentsRouter);
+app.route("/api/ingest", ingestionRouter);
 app.route("/api/query", queryRouter);
 app.route("/api/reasoning", reasoningRouter);
 app.route("/api/logs", logsRouter);
