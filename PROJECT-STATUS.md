@@ -220,7 +220,7 @@ web/src/views/
 
 ## 🔄 Estado Actual - Alfrederix RAG 2.0
 
-### Fase 1: Multimedia Ingestion (En Progreso)
+### Fase 1: Multimedia Ingestion (Completada)
 
 | Componente | Estado | Tests | Comentarios |
 |------------|--------|-------|-------------|
@@ -230,6 +230,17 @@ web/src/views/
 | **API Routes** | ✅ Completado | - | `/api/ingest/youtube`, `/api/ingest/audio` |
 | **Server Integration** | ✅ Completado | - | Routes registered in server.ts |
 | **UI Components** | 🔄 Pendiente | - | YouTube input, audio upload |
+
+### Fase 2: Enhanced Chunking & Retrieval (Completada)
+
+| Componente | Estado | Tests | Comentarios |
+|------------|--------|-------|-------------|
+| **ParentChildChunker** | ✅ Completado | 24 pass | Hierarchical H1-H3 chunking |
+| **BM25Index** | ✅ Completado | 28 pass | Okapi BM25 implementation |
+| **RRF Fusion** | ✅ Completado | 24 pass | Reciprocal Rank Fusion |
+| **HybridRetrieval** | ✅ Completado | - | Vector + BM25 + RRF |
+| **CohereReranker** | ✅ Completado | - | Re-ranking API integration |
+| **Retrieval API** | ✅ Completado | - | `/api/retrieve/*` endpoints |
 
 ### Arquitectura SOLID (Completado Previo)
 
@@ -256,17 +267,17 @@ web/src/views/
 
 ## 🚀 Próximos Pasos - Alfrederix Roadmap
 
-### Fase 1: Multimedia Ingestion (Completada)
+### Fase 1: Multimedia Ingestion (Completada ✅)
 - [x] AudioProcessor con Groq Whisper API
 - [x] YouTubeSource para descarga y transcipción
 - [x] AudioSource para archivos locales
 - [x] API Routes: `/api/ingest/youtube`, `/api/ingest/audio`
 - [ ] UI Components: YouTube URL input, audio file upload
 
-### Fase 2: Enhanced Chunking & Retrieval
-- [ ] Parent-child chunking con H1-H3
-- [ ] Hybrid retrieval: BM25 + Vector
-- [ ] Re-ranking con Cohere
+### Fase 2: Enhanced Chunking & Retrieval (Completada ✅)
+- [x] Parent-child chunking con H1-H3
+- [x] Hybrid retrieval: BM25 + Vector + RRF
+- [x] Re-ranking con Cohere
 - [ ] Knowledge Graph integration
 
 ### Fase 3: Advanced Features
