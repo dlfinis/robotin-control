@@ -10,6 +10,7 @@ import { logsRouter } from "./routes/logs";
 import { projectsRouter } from "./routes/projects";
 import { queryRouter } from "./routes/query";
 import { reasoningRouter } from "./routes/reasoning";
+import retrievalRouter from "./routes/retrieval";
 import { statsRouter } from "./routes/stats";
 
 const app = new Hono();
@@ -34,6 +35,7 @@ app.get("/health", (c) => c.json({ status: "ok", timestamp: new Date().toISOStri
 app.route("/api/projects", projectsRouter);
 app.route("/api/documents", documentsRouter);
 app.route("/api/ingest", ingestionRouter);
+app.route("/api/retrieve", retrievalRouter);
 app.route("/api/query", queryRouter);
 app.route("/api/reasoning", reasoningRouter);
 app.route("/api/logs", logsRouter);
