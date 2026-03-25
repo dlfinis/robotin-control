@@ -22,6 +22,26 @@ const configSchema = z.object({
 	lmStudioHost: z.string().default("http://localhost:1234"),
 	lmStudioModel: z.string().default("local-model"),
 
+	// === Unified AI Provider Configuration (New) ===
+	// Provider 1 (Primary)
+	aiProvider1Name: z.string().optional(),
+	aiProvider1Key: z.string().optional(),
+	aiProvider1Url: z.string().optional(),
+	aiProvider1Model: z.string().optional(),
+
+	// Provider 2 (Secondary)
+	aiProvider2Name: z.string().optional(),
+	aiProvider2Key: z.string().optional(),
+	aiProvider2Url: z.string().optional(),
+	aiProvider2Model: z.string().optional(),
+
+	// Provider 3 (Tertiary)
+	aiProvider3Name: z.string().optional(),
+	aiProvider3Key: z.string().optional(),
+	aiProvider3Url: z.string().optional(),
+	aiProvider3Model: z.string().optional(),
+
+	// === Legacy Provider Configuration (Backward Compatible) ===
 	// DeepSeek API (cheapest option, ~90% cheaper than OpenAI)
 	deepseekApiKey: z.string().optional(),
 	deepseekModel: z.string().default("deepseek-chat"),
@@ -37,6 +57,18 @@ const configSchema = z.object({
 	// OpenAI API (fallback)
 	openaiApiKey: z.string().optional(),
 	openaiModel: z.string().default("gpt-3.5-turbo"),
+
+	// Groq API (fast inference)
+	groqApiKey: z.string().optional(),
+	groqModel: z.string().default("llama-3.1-70b-versatile"),
+
+	// Anthropic API (Claude models)
+	anthropicApiKey: z.string().optional(),
+	anthropicModel: z.string().default("claude-3-5-sonnet-20241022"),
+
+	// Cohere API (embeddings & re-ranking)
+	cohereApiKey: z.string().optional(),
+	cohereModel: z.string().default("command-r"),
 
 	// Embeddings
 	embeddingModel: z.string().default("Xenova/all-MiniLM-L6-v2"),
@@ -69,6 +101,22 @@ function loadConfig(): Config {
 		logLevel: env.ROBOTIN_LOG_LEVEL,
 		lmStudioHost: env.LM_STUDIO_HOST,
 		lmStudioModel: env.LM_STUDIO_MODEL,
+
+		// Unified AI Provider Configuration
+		aiProvider1Name: env.AI_PROVIDER_1_NAME,
+		aiProvider1Key: env.AI_PROVIDER_1_KEY,
+		aiProvider1Url: env.AI_PROVIDER_1_URL,
+		aiProvider1Model: env.AI_PROVIDER_1_MODEL,
+		aiProvider2Name: env.AI_PROVIDER_2_NAME,
+		aiProvider2Key: env.AI_PROVIDER_2_KEY,
+		aiProvider2Url: env.AI_PROVIDER_2_URL,
+		aiProvider2Model: env.AI_PROVIDER_2_MODEL,
+		aiProvider3Name: env.AI_PROVIDER_3_NAME,
+		aiProvider3Key: env.AI_PROVIDER_3_KEY,
+		aiProvider3Url: env.AI_PROVIDER_3_URL,
+		aiProvider3Model: env.AI_PROVIDER_3_MODEL,
+
+		// Legacy Provider Configuration
 		deepseekApiKey: env.DEEPSEEK_API_KEY,
 		deepseekModel: env.DEEPSEEK_MODEL,
 		kimiApiKey: env.KIMI_API_KEY,
@@ -77,6 +125,13 @@ function loadConfig(): Config {
 		mistralModel: env.MISTRAL_MODEL,
 		openaiApiKey: env.OPENAI_API_KEY,
 		openaiModel: env.OPENAI_MODEL,
+		groqApiKey: env.GROQ_API_KEY,
+		groqModel: env.GROQ_MODEL,
+		anthropicApiKey: env.ANTHROPIC_API_KEY,
+		anthropicModel: env.ANTHROPIC_MODEL,
+		cohereApiKey: env.COHERE_API_KEY,
+		cohereModel: env.COHERE_MODEL,
+
 		embeddingModel: env.EMBEDDING_MODEL,
 		embeddingDimensions: env.EMBEDDING_DIMENSIONS
 			? Number.parseInt(env.EMBEDDING_DIMENSIONS, 10)
