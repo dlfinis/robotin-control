@@ -122,3 +122,8 @@ export function getAgentToolRegistry(): AgentToolRegistry {
 export function resetAgentToolRegistry(): void {
 	registryInstance = null;
 }
+
+/**
+ * Tool registry singleton instance
+ */
+export const toolRegistry = getAgentToolRegistry();
