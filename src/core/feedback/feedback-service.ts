@@ -29,6 +29,17 @@ export class FeedbackService {
 	 * Submit feedback
 	 */
 	async submitFeedback(entry: Omit<FeedbackEntry, "id" | "timestamp">): Promise<FeedbackEntry> {
+		// Validation
+		if (!entry.queryId || entry.queryId.trim() === "") {
+			throw new Error("queryId is required");
+		}
+		if (!entry.rating || (entry.rating !== "positive" && entry.rating !== "negative")) {
+			throw new Error("rating must be 'positive' or 'negative'");
+		}
+		if (!entry.query || entry.query.trim() === "") {
+			throw new Error("query is required");
+		}
+
 		const feedback: FeedbackEntry = {
 			...entry,
 			id: this.generateId(),

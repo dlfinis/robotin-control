@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
-import StreamingIndicator from "../streaming/StreamingIndicator.vue";
+import StreamingIndicator from "@/components/streaming/StreamingIndicator.vue";
 
 describe("StreamingIndicator", () => {
   it("renders correctly", () => {

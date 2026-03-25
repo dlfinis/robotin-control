@@ -65,8 +65,7 @@ describe("FeedbackService", () => {
       }
     });
 
-    it.skip("should validate queryId", async () => {
-      // Validation not implemented yet
+    it("should validate queryId", async () => {
       const entry = {
         queryId: "",
         projectId: "project-456",
@@ -75,11 +74,10 @@ describe("FeedbackService", () => {
         rating: "positive" as const,
       };
 
-      await expect(service.submitFeedback(entry)).rejects.toThrow();
+      await expect(service.submitFeedback(entry)).rejects.toThrow("queryId is required");
     });
 
-    it.skip("should validate rating", async () => {
-      // Validation not implemented yet
+    it("should validate rating", async () => {
       const entry = {
         queryId: "query-123",
         projectId: "project-456",
@@ -88,7 +86,7 @@ describe("FeedbackService", () => {
         rating: "" as "positive" | "negative" | "",
       };
 
-      await expect(service.submitFeedback(entry)).rejects.toThrow();
+      await expect(service.submitFeedback(entry)).rejects.toThrow("rating must be");
     });
   });
 

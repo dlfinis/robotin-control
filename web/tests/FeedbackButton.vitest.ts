@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia } from "pinia";
-import FeedbackButton from "../feedback/FeedbackButton.vue";
+import FeedbackButton from "@/components/feedback/FeedbackButton.vue";
 
 describe("FeedbackButton", () => {
   const mountComponent = () => {

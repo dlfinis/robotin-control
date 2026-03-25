@@ -75,6 +75,14 @@ export class AgentMode {
 	 * Execute a task
 	 */
 	async execute(task: AgentTask): Promise<AgentResult> {
+		// Validation
+		if (!task.id || task.id.trim() === "") {
+			throw new Error("Task id is required");
+		}
+		if (!task.query || task.query.trim() === "") {
+			throw new Error("Task query is required");
+		}
+
 		const startTime = Date.now();
 		const taskId = task.id;
 

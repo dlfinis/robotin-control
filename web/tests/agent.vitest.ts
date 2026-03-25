@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
-import { useAgentStore } from "../agent";
+import { useAgentStore } from "@/stores/agent";
 
 describe("Agent Store", () => {
   beforeEach(() => {

@@ -230,21 +230,6 @@ describe("SequentialReasoner", () => {
 			expect(result.success).toBe(false);
 			expect(result.finalAnswer).toContain("No se pudo encontrar");
 		});
-
-		// NOTA: Los tests de manejo de errores en generate están comentados
-		// porque requieren ajustes en la implementación para capturar errores
-		// de generateFn de manera más granular. El comportamiento actual
-		// es que los errores en generate se propagan al caller.
-		// TODO: Mejorar manejo de errores en generatePartialAnswer
-
-		it.skip("debe manejar errores en generate parcialmente [PENDIENTE]", async () => {
-			// Este test verifica que el sistema no crashea completamente
-			// cuando hay errores en generate
-		});
-
-		it.skip("debe retornar respuesta parcial si falla después de retrieve [PENDIENTE]", async () => {
-			// Este test verifica recuperación graceful después de errores
-		});
 	});
 
 	describe("cálculo de confianza", () => {

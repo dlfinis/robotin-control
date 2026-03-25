@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
-import { useFeedbackStore } from "../feedback";
+import { useFeedbackStore } from "@/stores/feedback";
 
 describe("Feedback Store", () => {
   beforeEach(() => {

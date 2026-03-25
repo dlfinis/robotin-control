@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
-import { useMultimodalStore } from "../multimodal";
+import { useMultimodalStore } from "@/stores/multimodal";
 
 describe("Multimodal Store", () => {
   beforeEach(() => {
