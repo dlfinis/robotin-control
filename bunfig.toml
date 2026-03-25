@@ -19,6 +19,10 @@ env = [
 # Configuración de tests
 coverage = false
 # Exclude:
-# - validation tests (slow, require real LLM)
-# - web frontend tests (require vitest + @vue/test-utils, not installed)
-exclude = ["**/tests/validation/**", "**/web/tests/**", "web/tests/**/*.spec.ts"]
+# - validation tests (slow, require real LLM - run with INCLUDE_VALIDATION=true)
+# - web frontend tests (use vitest, not bun test)
+exclude = [
+  "**/tests/validation/**",
+  "**/web/tests/**",
+  "**/web/tests/**/*"
+]
