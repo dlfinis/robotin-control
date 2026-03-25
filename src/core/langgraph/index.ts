@@ -22,6 +22,8 @@ export {
 	createInitialState,
 } from "./query-graph";
 
+export { compareEngines } from "./adapter";
+
 export type { QueryState } from "./query-graph";
 
 // LlamaIndex Workflow exports

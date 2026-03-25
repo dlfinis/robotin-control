@@ -3,6 +3,7 @@ export {
 	QueryEngine,
 	getQueryEngine,
 	resetQueryEngine,
+	createQueryEngine,
 } from "./query-engine";
 export type {
 	QueryOptions,

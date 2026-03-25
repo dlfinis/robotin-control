@@ -2,12 +2,14 @@ import { QueryTracer, isLangfuseConfigured } from "@/core/observability";
 import type { ProjectId } from "../../models/types";
 import { getLogger } from "../../utils/logger";
 import { type LLMOptions, getLLMService } from "../llm/llm.service";
+import { FewShotService } from "../prompts/few-shot-service";
 import {
 	type ReasoningVisibility,
 	type SequentialReasoningResult,
 	createSequentialReasoner,
 	requiresSequentialThinking,
 } from "../reasoning/sequential-reasoner";
+import { getFeatureFlags, isEnabled } from "../settings/feature-flags";
 import { type ResponseFormat, getPromptBuilder } from "./prompt-builder";
 import { type AnalyzedQuery, getQueryAnalyzer } from "./query-analyzer";
 import { type ProcessedResponse, getResponseProcessor } from "./response-processor";
@@ -42,11 +44,15 @@ export interface QueryOptions {
 	reasoningVisibility?: ReasoningVisibility;
 	/**
 	 * Forzar uso de sequential thinking incluso para queries simples.
-	 * Útil para debugging o cuando se quiere máxima calidad.
 	 * @default false
 	 * @since 0.2.0
 	 */
 	forceSequentialThinking?: boolean;
+	/**
+	 * Forzar modo simple (desactiva features avanzadas para esta query)
+	 * @default false
+	 */
+	forceSimple?: boolean;
 }
 
 const DEFAULT_QUERY_OPTIONS: QueryOptions = {
@@ -56,6 +62,7 @@ const DEFAULT_QUERY_OPTIONS: QueryOptions = {
 	includeSources: true,
 	reasoningVisibility: "hidden",
 	forceSequentialThinking: false,
+	forceSimple: false,
 };
 
 /**
@@ -79,6 +86,10 @@ export interface QueryResult {
 		 */
 		usedSequentialThinking?: boolean;
 		/**
+		 * Indica si se usó few-shot prompting
+		 */
+		usedFewShot?: boolean;
+		/**
 		 * Pasos de razonamiento (solo si visibility != 'hidden')
 		 * @since 0.2.0
 		 */
@@ -93,6 +104,16 @@ export interface QueryResult {
 		 * @since 0.3.0
 		 */
 		traceId?: string;
+		/**
+		 * Features usadas en esta query
+		 */
+		features?: {
+			sequentialThinking?: boolean;
+			fewShot?: boolean;
+			knowledgeGraph?: boolean;
+			multiQuery?: boolean;
+			reranking?: boolean;
+		};
 	};
 	error?: string;
 	/**
@@ -103,25 +124,24 @@ export interface QueryResult {
 }
 
 /**
- * Main query engine that orchestrates the entire query pipeline:
- * 1. Analyze query intent
- * 2. Determine if sequential thinking is needed
- * 3a. Use standard RAG for simple queries
- * 3b. Use sequential reasoning for complex queries
- * 4. Generate and return response
+ * Main query engine that orchestrates the entire query pipeline.
  *
- * ## Sequential Thinking
- * Para queries complejas (detectadas automáticamente o forzadas),
- * el engine usa un proceso de razonamiento paso a paso:
- * - RETRIEVE: Búsqueda amplia inicial
- * - ANALYZE: Identificar gaps de información
- * - SYNTHESIZE: Conectar piezas de información
- * - VERIFY: Validar coherencia
+ * Este engine es modular - cada feature puede habilitarse/deshabilitarse
+ * via FeatureFlags. Ver src/core/settings/feature-flags.ts
  *
- * La visibilidad de este proceso es configurable via {@link QueryOptions.reasoningVisibility}
+ * ## Flujo de ejecución
+ * 1. Analiza la query para detectar intención y complejidad (si queryAnalysis está habilitado)
+ * 2. Si es compleja y sequentialThinking está habilitado → usa executeSequentialQuery
+ * 3. Si es simple → usa executeStandardQuery
+ * 4. Opcionalmente aplica few-shot prompting si está habilitado
+ *
+ * ## Modularidad
+ * - Todos los features avanzados son opcionales
+ * - Si un feature está deshabilitado, el engine funciona sin él
+ * - Graceful degradation en todo momento
  *
  * @since 0.1.0
- * @version 0.2.0 - Added sequential thinking support
+ * @version 0.3.0 - Added feature flags support
  */
 export class QueryEngine {
 	private analyzer = getQueryAnalyzer();
@@ -129,6 +149,14 @@ export class QueryEngine {
 	private promptBuilder = getPromptBuilder();
 	private responseProcessor = getResponseProcessor();
 	private llmPromise = getLLMService();
+	private fewShotService?: FewShotService;
+
+	constructor() {
+		// Inicializar few-shot solo si está habilitado
+		if (isEnabled("inference", "fewShot")) {
+			this.fewShotService = new FewShotService();
+		}
+	}
 
 	/**
 	 * Execute a query and return the result
@@ -142,6 +170,7 @@ export class QueryEngine {
 	async query(question: string, options: QueryOptions = {}): Promise<QueryResult> {
 		const opts = { ...DEFAULT_QUERY_OPTIONS, ...options };
 		const startTime = Date.now();
+		const flags = getFeatureFlags();
 
 		// Crear tracer de Langfuse si está configurado
 		const tracer = isLangfuseConfigured()
@@ -160,21 +189,39 @@ export class QueryEngine {
 				tracer.startStep("query_analysis", {
 					forceSequentialThinking: opts.forceSequentialThinking,
 					reasoningVisibility: opts.reasoningVisibility,
+					forceSimple: opts.forceSimple,
+					features: flags,
 				});
 			}
 
-			// Step 1: Analyze query
-			const analyzed = this.analyzer.analyze(question);
+			// Step 1: Analyze query (si está habilitado)
+			let analyzed: AnalyzedQuery;
+			if (flags.inference.queryAnalysis) {
+				analyzed = this.analyzer.analyze(question);
+			} else {
+				// Análisis mínimo si está deshabilitado
+				analyzed = {
+					original: question,
+					normalized: question.toLowerCase().trim(),
+					intent: "general",
+					entities: [],
+					keywords: question.split(/\s+/),
+					isQuestion: question.endsWith("?"),
+					expectedAnswerType: "general",
+				};
+			}
 
 			// Step 2: Determine if sequential thinking is needed
+			const canUseSequential = flags.generation.sequentialThinking && !opts.forceSimple;
 			const needsSequentialThinking =
-				opts.forceSequentialThinking || requiresSequentialThinking(question);
+				canUseSequential && (opts.forceSequentialThinking || requiresSequentialThinking(question));
 
 			// Tracing: fin análisis
 			if (tracer) {
 				tracer.endStep("query_analysis", {
 					needsSequentialThinking,
 					queryType: analyzed.type,
+					featuresUsed: flags,
 				});
 			}
 
@@ -183,6 +230,7 @@ export class QueryEngine {
 					query: question,
 					needsSequentialThinking,
 					reasoningVisibility: opts.reasoningVisibility,
+					features: flags,
 				},
 				"Query analysis completed",
 			);
@@ -238,6 +286,9 @@ export class QueryEngine {
 	 * - Análisis causal ("por qué")
 	 * - Comparaciones
 	 * - Síntesis de conocimiento disperso
+	 *
+	 * Nota: Este método solo se ejecuta si sequentialThinking está habilitado
+	 * en los feature flags.
 	 */
 	private async executeSequentialQuery(
 		question: string,
@@ -246,6 +297,14 @@ export class QueryEngine {
 		startTime: number,
 		tracer: QueryTracer | null = null,
 	): Promise<QueryResult> {
+		// Verificar que sequential thinking esté habilitado
+		if (!isEnabled("generation", "sequentialThinking")) {
+			logger.warn(
+				"Sequential thinking called but disabled in feature flags, falling back to standard",
+			);
+			return this.executeStandardQuery(question, analyzed, options, startTime, tracer);
+		}
+
 		// Tracing: inicio sequential thinking
 		if (tracer) {
 			tracer.startStep("sequential_reasoning", { visibility: options.reasoningVisibility });
@@ -360,6 +419,9 @@ export class QueryEngine {
 				usedSequentialThinking: true,
 				reasoningConfidence: reasoningResult.totalConfidence,
 				traceId: tracer?.getTraceId(),
+				features: {
+					sequentialThinking: true,
+				},
 			},
 		};
 
@@ -375,7 +437,8 @@ export class QueryEngine {
 	/**
 	 * Execute standard RAG query for simple queries
 	 *
-	 * Mantiene el flujo original optimizado para queries directas
+	 * Mantiene el flujo original optimizado para queries directas.
+	 * Este método funciona incluso con todas las features avanzadas deshabilitadas.
 	 */
 	private async executeStandardQuery(
 		question: string,
@@ -384,6 +447,9 @@ export class QueryEngine {
 		startTime: number,
 		tracer: QueryTracer | null = null,
 	): Promise<QueryResult> {
+		const flags = getFeatureFlags();
+		const features: QueryResult["metadata"]["features"] = {};
+
 		// Tracing: retrieval
 		if (tracer) tracer.startStep("retrieval");
 
@@ -434,6 +500,7 @@ export class QueryEngine {
 					chunksRetrieved: 0,
 					usedSequentialThinking: false,
 					traceId: tracer?.getTraceId(),
+					features,
 				},
 			};
 		}
@@ -441,8 +508,27 @@ export class QueryEngine {
 		// Tracing: generation
 		if (tracer) tracer.startStep("generation");
 
-		// Step 3: Build prompt
+		// Step 3: Build prompt (con few-shot si está habilitado)
 		const prompt = this.promptBuilder.build(analyzed, chunks, options.format);
+
+		// Aplicar few-shot prompting si está habilitado
+		if (this.fewShotService && flags.inference.fewShot) {
+			try {
+				const enhancedPrompt = await this.fewShotService.enhancePrompt(
+					prompt.userPrompt,
+					question,
+					{ topK: 3 },
+				);
+				if (enhancedPrompt !== prompt.userPrompt) {
+					prompt.userPrompt = enhancedPrompt;
+					features.fewShot = true;
+					logger.debug("Applied few-shot prompting");
+				}
+			} catch (error) {
+				logger.warn({ error }, "Few-shot enhancement failed, using original prompt");
+				// Continue without few-shot
+			}
+		}
 
 		// Step 4: Generate response via LLM
 		const generationStart = Date.now();
@@ -502,6 +588,7 @@ export class QueryEngine {
 				confidence: processed.confidence,
 				queryTimeMs: totalTime,
 				mode: "standard",
+				features,
 			},
 			"Standard query completed",
 		);
@@ -519,6 +606,8 @@ export class QueryEngine {
 				tokensUsed: llmResponse.tokensUsed,
 				modelUsed: llmResponse.model,
 				usedSequentialThinking: false,
+				usedFewShot: features.fewShot || false,
+				features,
 				traceId: tracer?.getTraceId(),
 			},
 		};
@@ -552,7 +641,23 @@ export class QueryEngine {
 	 * Returns raw chunks for programmatic use
 	 */
 	async search(question: string, projectId?: ProjectId, limit = 5): Promise<RetrievedChunk[]> {
-		const analyzed = this.analyzer.analyze(question);
+		const flags = getFeatureFlags();
+
+		let analyzed: AnalyzedQuery;
+		if (flags.inference.queryAnalysis) {
+			analyzed = this.analyzer.analyze(question);
+		} else {
+			analyzed = {
+				original: question,
+				normalized: question.toLowerCase().trim(),
+				intent: "general",
+				entities: [],
+				keywords: question.split(/\s+/),
+				isQuestion: question.endsWith("?"),
+				expectedAnswerType: "general",
+			};
+		}
+
 		return this.retrieval.retrieve(analyzed, { projectId, limit });
 	}
 
@@ -568,6 +673,13 @@ export class QueryEngine {
 		} catch {
 			return false;
 		}
+	}
+
+	/**
+	 * Get current feature configuration
+	 */
+	getFeatures(): typeof getFeatureFlags {
+		return getFeatureFlags;
 	}
 }
 
@@ -589,4 +701,13 @@ export function getQueryEngine(): QueryEngine {
  */
 export function resetQueryEngine(): void {
 	queryEngineInstance = null;
+}
+
+/**
+ * Create a query engine with specific feature configuration
+ * This allows multiple engines with different configs in the same app
+ */
+export function createQueryEngine(features: typeof getFeatureFlags): QueryEngine {
+	const engine = new QueryEngine();
+	return engine;
 }

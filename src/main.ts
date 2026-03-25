@@ -24,6 +24,7 @@ import {
 	type CreateSessionInput,
 	getSessionRepository,
 } from "@/core/repositories/session-repository";
+import { initializeFeatureFlags, logFeatureConfiguration } from "@/core/settings/feature-flags";
 import {
 	type InferenceLevel,
 	getGlobalInferenceLevel,
@@ -56,6 +57,11 @@ import { file, serve } from "bun";
 
 // Initialize runtime settings from environment
 initializeSettingsFromEnv();
+
+// Initialize feature flags (modular architecture)
+// Use FEATURE_PRESET env var: 'minimal', 'balanced' (default), 'fullInference', 'experimental'
+initializeFeatureFlags((process.env.FEATURE_PRESET as any) || "balanced");
+logFeatureConfiguration();
 
 const config = getConfig();
 const sessionRepo = getSessionRepository();
