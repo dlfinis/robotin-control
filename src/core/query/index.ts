@@ -42,13 +42,10 @@ export type {
 	ReasoningAction,
 } from "../reasoning/sequential-reasoner";
 
-// LangGraph.js Integration (Nuevo)
-export {
-	executeQuery,
-	executeWorkflow,
-	createLangGraphAdapter,
-	compareEngines,
-} from "../langgraph";
+// LangGraph.js Integration
+// Note: Import directly from @/core/langgraph for LangGraph functionality
+// export { createLangGraphAdapter } from "@/core/langgraph/adapter";
+// Re-exporting from here causes circular dependency issues with Bun
 export type {
 	QueryState,
 	Source as LangGraphSource,

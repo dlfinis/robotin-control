@@ -8,7 +8,8 @@
  */
 
 import type { QueryResult } from "@/core/query/query-engine";
-import { executeQuery, executeWorkflow } from "./index";
+import { executeQuery } from "./query-graph";
+import { executeWorkflow } from "./workflow";
 
 export interface AdapterOptions {
 	/**
