@@ -13,7 +13,8 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { getQueryEngine, type QueryResult } from "@/core/query";
 import { initializeFeatureFlags, FeaturePresets } from "@/core/settings/feature-flags";
-import { TEST_QUERIES, type TestQuery } from "./test-queries";
+// Nota: Usando queries de inversiones para el PDF de Gitman & Joehnk
+import { TEST_QUERIES_INVERSIONES as TEST_QUERIES, type TestQuery } from "./test-queries-inversiones";
 import { QualityScorer, type BenchmarkResult } from "./quality-scorer";
 
 // ============================================
